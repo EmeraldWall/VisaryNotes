@@ -264,7 +264,7 @@ Consistency is not left to judgement. Every spacing, size, radius and type value
 | Components carry the padding | MAUI implicit styles and the custom controls (`BottomBar`, `GlassStrip`, `LibraryRow`, `ChamferButton`, `Segment`) set their own padding and sizes from tokens. Pages only arrange components, they do not set padding |
 | Automated check | `python3 tools/design/lint_layout.py src` fails if any XAML `Padding`, `Margin`, `Spacing` or `CornerRadius` uses a literal number, or if any HTML or CSS spacing, radius or font size is not a token. The only exception is content that reproduces a document's own formatting, marked `lint:off` |
 | Colour check | `python3 tools/design/contrast.py` fails if any theme misses a contrast target |
-| When they run | Locally before every commit (a Visual Studio pre build step can run both), and in the CI job |
+| When they run | Locally before every commit (a Visual Studio pre build step can run both) |
 | Human owner | The design owner, which on this project is the app owner, approves any change to the token files. Claude Code keeps prototypes and code on tokens and runs both checks before each push |
 
 When the check was first run on prototype v3 it found **483** hard coded spacing, radius and font size values. Prototype v4 has **zero**.
@@ -372,8 +372,8 @@ The same shapes replace two Android widgets in Settings: switches become a squar
 
 | Test | Method | Pass criterion |
 | --- | --- | --- |
-| Contrast | `python3 tools/design/contrast.py` runs locally and in CI | Every pair at or above its minimum, including glass and widgets |
-| Consistency | `python3 tools/design/lint_layout.py` on XAML and prototypes, locally and in CI | Zero violations |
+| Contrast | `python3 tools/design/contrast.py` runs locally | Every pair at or above its minimum, including glass and widgets |
+| Consistency | `python3 tools/design/lint_layout.py` on XAML and prototypes, locally | Zero violations |
 | Widget legibility | Widgets placed over 5 real wallpapers (light, dark, busy photo, gradient, solid) on Android 12, 14 and 17 | Every label readable, no clipping by the launcher's corner radius |
 | Glass visibility | Same participants as the legibility test are asked whether bars look like glass or a solid bar | Most say glass, with no drop in reading comfort |
 | One handed reach | 6 or more right handed and 6 or more left handed participants complete 10 tasks with one hand on a 6.1 inch and a 6.7 inch phone (open a file, quote a passage, create a note, switch view, search) | No task needs the second hand. No grip change reported for frequent tasks |

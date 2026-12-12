@@ -66,7 +66,7 @@ Hypotheses from [STRATEGY.md](STRATEGY.md) section 4.2, to be tested in the beta
 | G6 | Legible in every theme: body text 7 to 1 contrast or better (section 5) |
 | G7 | Free, offline, no account, no ads, no tracking, plain files, code in public view (section 14) |
 | G8 | Phones, foldables and tablets from one codebase (section 3) |
-| G9 | Built and released by one developer from Visual Studio, with near zero CI cost (section 14) |
+| G9 | Built and released by one developer from Visual Studio, with no CI service (section 14.2) |
 
 ### 1.5 Non goals for 1.0
 
@@ -256,7 +256,7 @@ Themes switch at runtime through dynamic resources; the reader, widgets and stat
 
 ### 5.3 Contrast checks
 
-`tools/design/contrast.py` runs locally and in CI. Status: Built.
+`tools/design/contrast.py` runs locally before each release. Status: Built.
 
 ---
 
@@ -527,7 +527,7 @@ Planned 0.4: Tag, NoteTag, Notebook, Attachment.  Planned 0.5: anchor fields on 
 
 ### 11.5 Development environment
 
-Visual Studio on Windows with the .NET MAUI workload; Android SDK through Visual Studio; tests in Test Explorer. The app also builds on Linux with the `maui-android` workload, which is what CI uses.
+Visual Studio on Windows with the .NET MAUI workload; Android SDK through Visual Studio; tests in Test Explorer. The app also builds on Linux with the `maui-android` workload.
 
 ---
 
@@ -560,24 +560,21 @@ The headless emulator available to automated builds cannot lay out MAUI pages co
 
 ---
 
-## 14. Open principles, CI and delivery
+## 14. Open principles, building and delivery
 
 ### 14.1 Key facts
 
-* The repository is public. GitHub does not charge Actions minutes for standard hosted runners on public repositories ([GitHub Docs, Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
 * .NET MAUI is MIT licensed (listed as MIT by the [.NET Foundation](https://old.dotnetfoundation.org/projects/dotnet-maui) and on its NuGet packages), so the toolchain allows any licence for the app.
 * A public repository without a licence file is not open source. GitHub's own documentation says that without a licence the default copyright laws apply, so the owner keeps all rights and nobody may reproduce, distribute or create derivative works ([GitHub Docs, Licensing a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)). This is the chosen state for now.
 * GitHub's terms still let other users view and fork a public repository on GitHub itself ([GitHub Terms of Service, section D.5](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users)). That does not grant any right to publish the app elsewhere.
 
-### 14.2 CI rules
+### 14.2 Building and checks
 
-1. Visual Studio is the main build machine; CI is a safety net.
-2. One workflow, one Linux job: contrast check, layout lint, Core tests, Android build.
-3. Runs on demand and on version tags; pull requests to `main` with path filters once contributors arrive.
-4. Superseded runs are cancelled; NuGet is cached; the job times out after 25 minutes.
-5. Only the APK is kept, briefly. The release keystore never enters the repository.
+1. Visual Studio is the only build machine. There is no CI service and no GitHub Actions workflow; the one that existed was removed in December 2026 as unnecessary.
+2. Before each release, run locally: `python3 tools/design/contrast.py`, `python3 tools/design/lint_layout.py src`, `dotnet test tests/VisaryNotes.Core.Tests`, then the Release build.
+3. The release keystore never enters the repository.
 
-Status: Built (`.github/workflows/build.yml`).
+Status: Built.
 
 ### 14.3 Licence (deferred) and open principles
 
@@ -648,7 +645,7 @@ The owner holds all rights, so publishing on Play needs no licence decision. The
 | ID | Requirement | What VisaryNotes does | Status |
 | --- | --- | --- | --- |
 | GP1 | **Target API.** New apps and updates must target Android 16 (API 36) from 31 August 2026 ([Play Console Help, target API](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en-GB)) | Already targets API 36 (A3). Each year's new target is added to the release checklist | Built |
-| GP2 | **App Bundle.** New apps must be uploaded as an Android App Bundle (AAB), required since August 2021 ([Android Developers Blog](https://android-developers.googleblog.com/2021/06/the-future-of-android-app-bundles-is.html)). Microsoft's guide says the MAUI Release package format must be set to bundle for Play ([Microsoft Learn](https://learn.microsoft.com/en-in/dotnet/maui/android/deployment/publish-google-play?view=net-maui-8.0)) | Release builds produce an AAB for Play and a signed APK for GitHub. CI builds both | Planned 0.3 |
+| GP2 | **App Bundle.** New apps must be uploaded as an Android App Bundle (AAB), required since August 2021 ([Android Developers Blog](https://android-developers.googleblog.com/2021/06/the-future-of-android-app-bundles-is.html)). Microsoft's guide says the MAUI Release package format must be set to bundle for Play ([Microsoft Learn](https://learn.microsoft.com/en-in/dotnet/maui/android/deployment/publish-google-play?view=net-maui-8.0)) | Release builds in Visual Studio produce an AAB for Play and a signed APK for GitHub | Planned 0.3 |
 | GP3 | **Data safety form.** Every app must complete it, even one that collects no data ([Play Console Help, data safety](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en)) | Declare: no data collected, no data shared. Kept true by section 11.4 and 14.5 | Planned 0.6 |
 | GP4 | **Privacy policy.** A link is required in Play Console and inside the app ([User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en)) | `PRIVACY.md` published as a page; Settings "Privacy" row | Planned 0.3 |
 | GP5 | **Closed testing before production.** Personal developer accounts created after 13 November 2023 must run a closed test with at least 12 testers for 14 days in a row before applying for production. Organisation accounts are exempt. This is reported by secondary sources such as [Testers Community](https://www.testerscommunity.com/blog/google-play-12-testers-policy); confirm in Play Console before planning dates | The 0.6 community beta is the closed test, with 15 to 30 testers so drop outs do not break the 12 tester minimum | Planned 0.6 |
@@ -744,7 +741,7 @@ Version history; work in folder mode; sync through a user chosen service (WebDAV
 
 1. **Licence.** Deferred by the owner. Revisit before 1.0 or when outside code contributions are wanted (section 14.3).
 2. **Name.** The package is settled as `com.vishvplus.visarynotes`. Confirm the app name VisaryNotes, and whether to register it.
-3. **Repository visibility.** Assumed to stay public for principle O4. Confirm, since a private repository would also end free CI minutes (section 14.1).
+3. **Repository visibility.** Assumed to stay public for principle O4. Confirm.
 4. **Test devices.** Which phone, and whether a foldable or tablet is available, for the release checklist.
 5. **Organisation model.** Tags only, notebooks only, or both (section 6.1, N9 and N10).
 6. **Play account type.** A personal account needs the 12 tester closed test (GP5) and shows the owner's name on the listing; an organisation account skips the test but needs a registered organisation. Which one to open.
@@ -763,7 +760,6 @@ Version history; work in folder mode; sync through a user chosen service (WebDAV
 * F-Droid Forum, Why isn't C# .NET MAUI supported? https://forum.f-droid.org/t/why-isnt-c-net-maui-supported/24842
 * Free Software Foundation, Various Licenses and Comments about Them. https://www.gnu.org/licenses/license-list.html
 * .NET Foundation, .NET MAUI project page. https://old.dotnetfoundation.org/projects/dotnet-maui
-* GitHub Docs, Actions billing. https://docs.github.com/en/billing/concepts/product-billing/github-actions
 * Play Console Help, Target API level requirements. https://support.google.com/googleplay/android-developer/answer/11926878?hl=en-GB
 * Play Console Help, Provide information for Google Play's Data safety section. https://support.google.com/googleplay/android-developer/answer/10787469?hl=en
 * Google Play, User Data policy. https://support.google.com/googleplay/android-developer/answer/10144311?hl=en
