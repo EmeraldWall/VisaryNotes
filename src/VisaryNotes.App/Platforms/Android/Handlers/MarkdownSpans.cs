@@ -11,7 +11,7 @@ using VisaryNotes.App.Services;
 namespace VisaryNotes.App.Platforms.Android.Handlers;
 
 /// <summary>
-/// Live Markdown styling for the note editor (docs/SPEC.md 6.2). Spans are recomputed for the edited
+/// Live Markdown styling for the note editor. Spans are recomputed for the edited
 /// paragraphs only, after a short pause in typing, so typing stays smooth on long notes. Syntax marks are
 /// dimmed, never hidden.
 /// </summary>
@@ -196,7 +196,7 @@ public static partial class MarkdownSpans
 
     /// <summary>
     /// Draws a quote's source link, "[report.odt](visary-doc://12)", as a small chip that shows only the
-    /// document name (docs/SPEC.md E12). The underlying Markdown stays in the note and opens the document in
+    /// document name. The underlying Markdown stays in the note and opens the document in
     /// Preview and in the reader's note sheet.
     /// </summary>
     private sealed class SourceChip : ReplacementSpan

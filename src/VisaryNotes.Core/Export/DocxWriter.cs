@@ -12,7 +12,7 @@ namespace VisaryNotes.Core.Export;
 
 /// <summary>
 /// Writes a Markdown note as a Word document (.docx, ECMA-376), so a note can go back to people in the
-/// format they expect (docs/STRATEGY.md D7). Headings, paragraphs, bold, italic, strike, inline code,
+/// format they expect. Headings, paragraphs, bold, italic, strike, inline code,
 /// links, bulleted and numbered lists with nesting, task lists, quotes, code blocks, rules and tables are
 /// mapped to built in Word styles, so the file looks native when opened in Word or LibreOffice.
 /// </summary>

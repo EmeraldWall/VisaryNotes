@@ -6,8 +6,8 @@ using System.Xml.Linq;
 namespace VisaryNotes.Core.Documents;
 
 /// <summary>
-/// Reads Word documents (.docx, Office Open XML WordprocessingML, ECMA-376) into the shared document model
-/// (docs/SPEC.md 7.5). Covers paragraphs, headings, character formatting, lists, tables, links, images,
+/// Reads Word documents (.docx, Office Open XML WordprocessingML, ECMA-376) into the shared document model.
+/// Covers paragraphs, headings, character formatting, lists, tables, links, images,
 /// page size and margins, and header and footer text. Tracked deletions and field codes are skipped.
 /// </summary>
 public sealed class DocxReader

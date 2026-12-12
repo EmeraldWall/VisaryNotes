@@ -4,7 +4,7 @@ namespace VisaryNotes.App.Controls;
 
 /// <summary>
 /// Keeps a page in a WebView aware of the app's bars, so it pads its text clear of the top and bottom bars and
-/// nothing sits under a bar at rest. The bars themselves are native glass (docs/DESIGN.md 4.2.1).
+/// nothing sits under a bar at rest. The bars themselves are native glass.
 /// </summary>
 public sealed class WebChrome
 {

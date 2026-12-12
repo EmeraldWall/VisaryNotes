@@ -6,7 +6,7 @@ using VisaryNotes.Core.Data;
 
 namespace VisaryNotes.App.Pages;
 
-/// <summary>One Library row (docs/SPEC.md 6.1). Selection state changes in place, so it notifies.</summary>
+/// <summary>One Library row. Selection state changes in place, so it notifies.</summary>
 public sealed class LibraryRow : INotifyPropertyChanged
 {
     private bool _isSelecting;
@@ -329,7 +329,7 @@ public partial class LibraryPage : ContentPage
         _ = Notice.ShowAsync(this, "Renamed", above: Dock);
     }
 
-    // Tasks (docs/SPEC.md 6.4)
+    // Tasks
 
     private async Task NewTaskAsync()
     {
@@ -398,7 +398,7 @@ public partial class LibraryPage : ContentPage
         }
     }
 
-    // Selection mode (docs/UX-REVIEW.md, round 2): act on many rows at once.
+    // Selection mode: act on many rows at once.
 
     private void SetSelecting(bool on)
     {

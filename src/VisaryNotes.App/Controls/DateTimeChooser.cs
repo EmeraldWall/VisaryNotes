@@ -6,8 +6,8 @@ using VisaryNotes.Core.Theming;
 namespace VisaryNotes.App.Controls;
 
 /// <summary>
-/// A date and time chooser drawn in the app's own style, shown inside a bottom sheet (docs/DESIGN.md E7,
-/// docs/SPEC.md T3). It replaces the Android date and time dialogs, which opened as old style system popups
+/// A date and time chooser drawn in the app's own style, shown inside a bottom sheet.
+/// It replaces the Android date and time dialogs, which opened as old style system popups
 /// on top of the sheet. A month grid with today outlined and the chosen day filled, then the time as hour and
 /// minute steppers with common times one tap away. Every target is at least 44dp, and days before today
 /// cannot be chosen.

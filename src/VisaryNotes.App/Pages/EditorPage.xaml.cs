@@ -8,7 +8,7 @@ using VisaryNotes.Core.Theming;
 namespace VisaryNotes.App.Pages;
 
 /// <summary>
-/// A note, read or written (docs/SPEC.md 6.2). Saved notes open to read, with Edit as the main action, so a
+/// A note, read or written. Saved notes open to read, with Edit as the main action, so a
 /// note is not a text field the moment it is opened; new notes open to write. Autosaves while writing.
 /// </summary>
 public partial class EditorPage : ContentPage, IQueryAttributable
@@ -123,7 +123,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     }
 
     /// <summary>
-    /// Gives the task on the cursor's line a reminder time, or changes or removes it (docs/SPEC.md 6.4). A line
+    /// Gives the task on the cursor's line a reminder time, or changes or removes it. A line
     /// that is not a task yet becomes one. The time is written into the note as "(@2026-10-23 14:00)".
     /// </summary>
     private async Task RemindAsync()
@@ -238,7 +238,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         await SaveAsync();
     }
 
-    /// <summary>Exports in the formats available in v0.1 and hands the file to the Android share sheet (docs/SPEC.md 8.2).</summary>
+    /// <summary>Exports in the formats available in v0.1 and hands the file to the Android share sheet.</summary>
     private async Task ShareAsync()
     {
         await SaveAsync();

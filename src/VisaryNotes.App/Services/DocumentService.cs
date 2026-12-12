@@ -7,7 +7,7 @@ namespace VisaryNotes.App.Services;
 public sealed record OpenedDocument(DocumentEntry Entry, LoadedDocument Document, string? Warning);
 
 /// <summary>
-/// Opens documents from the file picker or from other apps (docs/SPEC.md 7.1 and 7.7).
+/// Opens documents from the file picker or from other apps.
 /// Each opened file is copied into app storage so it can be reopened from the Library later.
 /// </summary>
 public sealed class DocumentService
@@ -123,7 +123,7 @@ public sealed class DocumentService
                 var empty = new LoadedDocument { FileName = fileName, Kind = kind, Model = new Document { Title = Path.GetFileNameWithoutExtension(fileName) } };
                 return (empty, $"This {DocumentLoader.Badge(kind)} file could not be opened. {ex.Message}");
             }
-            // Never crash on a bad file: show it as plain text with a short explanation (docs/SPEC.md 7.9).
+            // Never crash on a bad file: show it as plain text with a short explanation.
             return (DocumentLoader.AsPlainText(bytes, fileName), $"This file could not be read as {DocumentLoader.Badge(DocumentLoader.KindOf(fileName))}, so it is shown as plain text. {ex.Message}");
         }
     }

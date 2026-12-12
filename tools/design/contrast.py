@@ -1,9 +1,9 @@
-"""Checks every VisaryNotes theme against the contrast targets in docs/DESIGN.md.
+"""Checks every VisaryNotes theme against its contrast targets.
 
 Usage: python3 tools/design/contrast.py [themes.json] [tokens.json]
 Exits with status 1 if any pair is below its minimum.
 
-Glass is checked the way it is seen (docs/DESIGN.md section 4.2):
+Glass is checked the way it is seen:
 * at the base tint of the clear centre over what normally scrolls under a bar
   once blurred (paper, text averaged into paper, highlight, selection,
   accent, desk),

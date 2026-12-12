@@ -43,7 +43,7 @@
             </controls:GlassView>
         </VerticalStackLayout>
 
-        <!-- Linked note sheet: paper, because it holds long text (docs/DESIGN.md 4.1). -->
+        <!-- Linked note sheet: paper, because it holds long text. -->
         <Grid x:Name="Sheet" IsVisible="False" VerticalOptions="End" RowDefinitions="Auto,*,Auto" BackgroundColor="{DynamicResource Paper}">
             <BoxView HeightRequest="2" Color="{DynamicResource Ink}" VerticalOptions="Start" />
             <Grid ColumnDefinitions="*,Auto" Padding="{StaticResource InsetSheet}">

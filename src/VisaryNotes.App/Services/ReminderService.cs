@@ -1,6 +1,6 @@
 namespace VisaryNotes.App.Services;
 
-/// <summary>Task reminders for pages, without platform code in them (docs/SPEC.md 6.4).</summary>
+/// <summary>Task reminders for pages, without platform code in them.</summary>
 public static class ReminderService
 {
     /// <summary>Schedules the next reminder after any change to tasks. Never throws.</summary>

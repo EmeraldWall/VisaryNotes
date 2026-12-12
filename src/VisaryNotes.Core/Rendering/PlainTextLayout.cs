@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace VisaryNotes.Core.Rendering;
 
 /// <summary>
-/// Lays out plain text for the reader (docs/SPEC.md R6, R7). Reading view joins hard wrapped lines into
+/// Lays out plain text for the reader. Reading view joins hard wrapped lines into
 /// paragraphs that reflow to the screen, and keeps short lines (addresses, verse, signatures) and list items on
 /// their own lines. Separator lines become a rule in Reading view and never wrap in Original view.
 /// </summary>

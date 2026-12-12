@@ -8,7 +8,7 @@ namespace VisaryNotes.App.Controls;
 /// A short confirmation with an optional action, such as "Note deleted, Undo". It never blocks the page:
 /// no scrim, it sits just above the bottom bar in the Act zone and leaves after five seconds. Inverse
 /// colours (ink surface, paper text) set it apart from content. Undo makes every removal safe to try,
-/// which is what lets people act without a confirmation step (docs/UX-REVIEW.md).
+/// which is what lets people act without a confirmation step.
 /// </summary>
 public static class Notice
 {

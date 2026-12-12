@@ -37,7 +37,7 @@ public sealed class LoadedDocument
     public string PlainText() => Kind == DocumentKind.Markdown ? MarkdownRenderer.ToPlainText(Markdown ?? "") : Model?.PlainText() ?? "";
 }
 
-/// <summary>Chooses a reader by file extension and MIME type (docs/SPEC.md 7.2).</summary>
+/// <summary>Chooses a reader by file extension and MIME type.</summary>
 public static class DocumentLoader
 {
     public static DocumentKind KindOf(string fileName, string? mimeType = null)

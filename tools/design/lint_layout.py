@@ -3,7 +3,7 @@
 Usage: python3 tools/design/lint_layout.py <files or folders>
 Checks .xaml, .dc.html and .html files. Exits with status 1 on any violation.
 
-Rules (see docs/DESIGN.md section 4.7):
+Rules:
 * XAML Padding, Margin, Spacing, RowSpacing, ColumnSpacing and CornerRadius must
   use {StaticResource ...} or {DynamicResource ...}, never literal numbers.
 * HTML and CSS padding, margin, gap, border-radius and font-size must use

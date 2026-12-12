@@ -5,8 +5,8 @@ using VisaryNotes.Core.Theming;
 namespace VisaryNotes.App.Controls;
 
 /// <summary>
-/// The app's only popup: a bottom sheet in the Act zone instead of a centred system dialog
-/// (docs/DESIGN.md E7). Paper surface with a 2dp ink rule on top and 4dp top corners, 56dp rows and buttons,
+/// The app's only popup: a bottom sheet in the Act zone instead of a centred system dialog.
+/// Paper surface with a 2dp ink rule on top and 4dp top corners, 56dp rows and buttons,
 /// the primary button filled with the accent on the side of the user's hand. A tap on the scrim or the back
 /// button cancels. The sheet is laid over the page's root grid, so it needs no extra window or navigation.
 /// </summary>

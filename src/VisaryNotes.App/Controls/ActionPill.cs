@@ -7,7 +7,7 @@ namespace VisaryNotes.App.Controls;
 public sealed record PillAction(string Icon, string Label, Func<Task> Run, bool IsPrimary = false);
 
 /// <summary>
-/// The floating action pill (docs/DESIGN.md 4.4 and E3). Holds a screen's two or three main actions,
+/// The floating action pill. Holds a screen's two or three main actions,
 /// sits left, centre or right for the user's hand, and snaps between those positions when swiped.
 /// </summary>
 public sealed class ActionPill : GlassView

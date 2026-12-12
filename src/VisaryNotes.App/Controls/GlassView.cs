@@ -3,7 +3,7 @@ using Microsoft.Maui.Controls.Shapes;
 namespace VisaryNotes.App.Controls;
 
 /// <summary>
-/// The app's bar material (docs/DESIGN.md 4.2.1, docs/SPEC.md V1): a tint between paper and desk, faintly
+/// The app's bar material: a tint between paper and desk, faintly
 /// translucent, with a hairline edge, so a bar always reads as a bar over the page. Becomes solid when Reduce
 /// transparency is on or a High Contrast theme is active (ThemeService, "Bar").
 /// The tint is the view's own background, which Android always draws. A gradient brush and later a filled
@@ -43,7 +43,7 @@ public class GlassView : ContentView
         set => SetValue(CornerRadiusProperty, value);
     }
 
-    /// <summary>Fully rounded ends, used only by the floating action pill (docs/DESIGN.md 4.4).</summary>
+    /// <summary>Fully rounded ends, used only by the floating action pill.</summary>
     public bool IsPill
     {
         get => (bool)GetValue(IsPillProperty);

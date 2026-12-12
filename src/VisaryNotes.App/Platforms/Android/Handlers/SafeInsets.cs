@@ -6,7 +6,7 @@ namespace VisaryNotes.App.Platforms.Android.Handlers;
 
 /// <summary>
 /// Keeps every page's content clear of the status bar, the navigation or gesture bar, display cutouts and the
-/// keyboard (docs/SPEC.md B4, B5). It measures where the page's root layout really sits in the window and pads
+/// keyboard. It measures where the page's root layout really sits in the window and pads
 /// it by the overlap only. When the system or MAUI's SafeAreaEdges already keeps the page clear the overlap is
 /// zero and nothing changes, so the two never add up. On the owner's phone neither the safe area setting nor
 /// the earlier keyboard fix took effect, which let reader text run under the mode bar into the gesture area

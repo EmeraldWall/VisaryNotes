@@ -5,7 +5,7 @@ using VisaryNotes.Core.Rendering;
 
 namespace VisaryNotes.Core.Data;
 
-/// <summary>All Library storage: notes, opened documents, highlights and the links between them (docs/SPEC.md 8.1, 11.3).</summary>
+/// <summary>All Library storage: notes, opened documents, highlights and the links between them.</summary>
 public sealed class LibraryRepository
 {
     public const string DocumentLinkScheme = "visary-doc://";
@@ -120,7 +120,7 @@ public sealed class LibraryRepository
         await _db.UpdateAsync(note).ConfigureAwait(false);
     }
 
-    /// <summary>Imports Markdown files, for example a Markor or Obsidian folder (docs/SPEC.md 6.1, STRATEGY.md D6).</summary>
+    /// <summary>Imports Markdown files, for example a Markor or Obsidian folder.</summary>
     public async Task<int> ImportMarkdownAsync(IEnumerable<(string FileName, string Text)> files)
     {
         var count = 0;
@@ -211,7 +211,7 @@ public sealed class LibraryRepository
         await _db.ExecuteAsync("DELETE FROM note_links WHERE DocumentId = ?", documentId).ConfigureAwait(false);
     }
 
-    // Highlights and the read, extract, write loop (docs/SPEC.md 7.8)
+    // Highlights and the read, extract, write loop
 
     public async Task<IReadOnlyList<string>> GetHighlightsAsync(int documentId)
     {
@@ -348,7 +348,7 @@ public sealed class LibraryRepository
 
     public Task CloseAsync() => _db.CloseAsync();
 
-    // Tasks and reminders (docs/SPEC.md 6.4)
+    // Tasks and reminders
 
     private async Task<List<Note>> LiveNotesAsync() =>
         await _db.Table<Note>().Where(n => n.DeletedAt == null && !n.Archived).ToListAsync().ConfigureAwait(false);
@@ -427,7 +427,7 @@ public sealed class LibraryRepository
     public async Task<DateTime?> NextReminderAsync(DateTime after) =>
         (await RemindersBetweenAsync(after, DateTime.MaxValue).ConfigureAwait(false)).FirstOrDefault()?.At;
 
-    // Renaming (docs/SPEC.md 6.1)
+    // Renaming
 
     public async Task<Note?> RenameNoteAsync(int noteId, string title)
     {

@@ -7,7 +7,7 @@ namespace VisaryNotes.Core.Data;
 public sealed record NoteTask(int Line, string Text, bool Done, DateTime? Due, bool HasTime);
 
 /// <summary>
-/// Tasks and their reminder times, kept as plain Markdown so the note stays portable (docs/SPEC.md 6.4).
+/// Tasks and their reminder times, kept as plain Markdown so the note stays portable.
 /// A task is a list item with a box, "- [ ] Call Sam". A time is written after it in the reminder format
 /// "(@2026-10-23 14:00)" or, for a whole day, "(@2026-10-23)". Times are the phone's local time.
 /// </summary>
@@ -103,7 +103,7 @@ public static partial class NoteTasks
     }
 }
 
-/// <summary>Note titles come from the first line, so renaming a note edits that line (docs/SPEC.md 6.1).</summary>
+/// <summary>Note titles come from the first line, so renaming a note edits that line.</summary>
 public static class NoteTitles
 {
     public static string Rename(string body, string title)

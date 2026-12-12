@@ -1,6 +1,6 @@
 namespace VisaryNotes.Core.Documents;
 
-/// <summary>Guards that keep a malformed or hostile file from hanging or exhausting the app (docs/SPEC.md 7.9).</summary>
+/// <summary>Guards that keep a malformed or hostile file from hanging or exhausting the app.</summary>
 public static class ReadLimits
 {
     public const long MaxFileBytes = 64L * 1024 * 1024;

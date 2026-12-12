@@ -6,7 +6,7 @@ namespace VisaryNotes.App.Controls;
 
 /// <summary>
 /// On and off switch in the app's own shape: a 2dp ink outlined track with a square knob, filled with the
-/// accent when on (docs/DESIGN.md 4.4). Replaces the rounded Android switch. State is shown by fill and knob
+/// accent when on. Replaces the rounded Android switch. State is shown by fill and knob
 /// position, never by colour alone.
 /// </summary>
 public sealed class Toggle : ContentView
