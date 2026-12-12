@@ -39,7 +39,7 @@ python3 tools/design/generate.py           # regenerate MAUI, Android and CSS to
 
 ## Rights and principles
 
-Copyright (c) 2026 EmeraldWall. All rights reserved, see [LICENSE](LICENSE). VisaryNotes is proprietary, source available software, not open source: the code is public so anyone can read how the app works and check its privacy promises, but it may not be copied, changed or redistributed. Third party components keep their own licences.
+Copyright (c) 2026 VISHVPlus. All rights reserved, see [LICENSE](LICENSE). VisaryNotes is proprietary, source available software, not open source: the code is public so anyone can read how the app works and check its privacy promises, but it may not be copied, changed or redistributed. Third party components keep their own licences.
 
 The app follows these principles whatever its licence: no telemetry, analytics, crash reporting or ads; no account; works offline; notes are plain Markdown files you own; the Google Play and GitHub builds come from the same public code. See [docs/SPEC.md](docs/SPEC.md) section 14.
 

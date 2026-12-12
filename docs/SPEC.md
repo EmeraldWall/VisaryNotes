@@ -82,6 +82,7 @@ Accounts and cloud sync run by VisaryNotes, collaboration, editing office files 
 | A4 | No open source licence for now: the code is public but all rights are reserved. The open principles in section 14 apply in full. A licence may be chosen later (section 14.3) | Confirmed by the owner |
 | A5 | No telemetry of any kind; feedback comes from opt in channels (section 14.5) | Proposed |
 | A6 | Published on Google Play and on GitHub Releases at the same time, from the same public source code (section 14.7) | Confirmed by the owner |
+| A7 | The author and copyright holder is VISHVPlus, the author of all its apps and websites. It is named in LICENSE, the README, the build metadata and, later, the Play developer name. The repository stays under the EmeraldWall GitHub account | Confirmed by the owner |
 
 ---
 
