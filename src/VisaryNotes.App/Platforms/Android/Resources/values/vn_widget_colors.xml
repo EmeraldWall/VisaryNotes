@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget frost (docs/DESIGN.md 9). Widgets cannot blur or read the wallpaper, so the frost is a
+<!-- Widget frost. Widgets cannot blur or read the wallpaper, so the frost is a
      flat tint at the "any wallpaper" alpha: 0.8 over Daylight glass. Values from tools/design/themes.json. -->
 <resources>
     <color name="vn_widget_frost">#CCF7F7F4</color>

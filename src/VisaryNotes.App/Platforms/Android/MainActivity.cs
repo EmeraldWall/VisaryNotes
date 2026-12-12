@@ -9,7 +9,7 @@ using VisaryNotes.App.Platforms.Android.Widgets;
 namespace VisaryNotes.App;
 
 /// <summary>
-/// Receives files from other apps through Open with and Share (docs/SPEC.md 7.7) and actions from
+/// Receives files from other apps through Open with and Share and actions from
 /// the home screen widgets and launcher shortcuts.
 /// </summary>
 [Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, Exported = true, WindowSoftInputMode = SoftInput.AdjustResize,

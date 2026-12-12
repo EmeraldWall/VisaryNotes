@@ -7,7 +7,7 @@ namespace VisaryNotes.App.Platforms.Android;
 /// <summary>
 /// Draws PDF pages for Original view with the Android PDF renderer, which shows them exactly as made.
 /// Pages are rendered one after another off the UI thread and cached as JPEG files, so a long PDF shows
-/// its first pages at once and reopening it is instant (docs/SPEC.md 7.4).
+/// its first pages at once and reopening it is instant.
 /// </summary>
 public static class PdfPages
 {

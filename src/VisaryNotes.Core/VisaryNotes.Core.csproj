@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The design tokens are the single source of truth (docs/DESIGN.md 4.8). -->
+    <!-- The design tokens are the single source of truth. -->
     <EmbeddedResource Include="..\..\tools\design\themes.json" LogicalName="VisaryNotes.themes.json" />
     <EmbeddedResource Include="..\..\tools\design\tokens.json" LogicalName="VisaryNotes.tokens.json" />
   </ItemGroup>

@@ -19,7 +19,7 @@ public partial class App : Application
     protected override Window CreateWindow(IActivationState? activationState) =>
         new(_services.GetRequiredService<AppShell>());
 
-    /// <summary>Called by MainActivity when another app sends or opens a file (docs/SPEC.md 7.7).</summary>
+    /// <summary>Called by MainActivity when another app sends or opens a file.</summary>
     public static async Task OpenIncomingAsync(Stream stream, string fileName)
     {
         await WhenShellReadyAsync();

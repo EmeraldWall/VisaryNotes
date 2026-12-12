@@ -4,7 +4,7 @@ using System.Text;
 namespace VisaryNotes.Core.Documents;
 
 /// <summary>
-/// Streaming RTF reader that produces the shared document model (docs/SPEC.md 7.5).
+/// Streaming RTF reader that produces the shared document model.
 /// Based on the Microsoft RTF 1.9.1 specification. Unknown destinations are skipped safely.
 /// </summary>
 public sealed class RtfReader

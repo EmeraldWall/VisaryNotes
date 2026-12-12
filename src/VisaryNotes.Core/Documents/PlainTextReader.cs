@@ -2,7 +2,7 @@ using System.Text;
 
 namespace VisaryNotes.Core.Documents;
 
-/// <summary>Reads .txt files with encoding and line ending detection (docs/SPEC.md 7.5).</summary>
+/// <summary>Reads .txt files with encoding and line ending detection.</summary>
 public static class PlainTextReader
 {
     static PlainTextReader() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

@@ -8,7 +8,7 @@ using AndroidApp = Android.App.Application;
 namespace VisaryNotes.App.Platforms.Android.Reminders;
 
 /// <summary>
-/// Task reminders (docs/SPEC.md 6.4). Only the soonest reminder is ever scheduled with the alarm manager. When
+/// Task reminders. Only the soonest reminder is ever scheduled with the alarm manager. When
 /// it fires, every task that came due since the last check is shown, and the next one is scheduled. So nothing
 /// has to be tracked per task, and a note edited anywhere just calls <see cref="RescheduleAsync"/>.
 /// Times are exact when Android allows exact alarms for the app, and otherwise may arrive a few minutes late

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Quick Capture widget (docs/SPEC.md 9.1). Three 48dp targets in one row. -->
+<!-- Quick Capture widget. Three 48dp targets in one row. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/vn_root"
     android:layout_width="match_parent"

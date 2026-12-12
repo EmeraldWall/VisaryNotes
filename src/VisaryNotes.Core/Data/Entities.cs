@@ -40,7 +40,7 @@ public sealed class DocumentEntry
 
     public int ViewMode { get; set; }
 
-    /// <summary>False for a file opened from another app and not saved to the Library (docs/SPEC.md 7.7).</summary>
+    /// <summary>False for a file opened from another app and not saved to the Library.</summary>
     public bool InLibrary { get; set; }
 }
 
@@ -80,7 +80,7 @@ public enum LibraryFilter
     Linked,
     /// <summary>Notes deleted in the last 30 days, which can be restored or deleted for good.</summary>
     Trash,
-    /// <summary>Open tasks from every note, those with a time first (docs/SPEC.md 6.4).</summary>
+    /// <summary>Open tasks from every note, those with a time first.</summary>
     Tasks
 }
 
@@ -92,7 +92,7 @@ public enum LibraryItemKind
     Task
 }
 
-/// <summary>One row of the unified Library (docs/SPEC.md 6.1).</summary>
+/// <summary>One row of the unified Library.</summary>
 public sealed record LibraryItem(
     LibraryItemKind Kind,
     int Id,

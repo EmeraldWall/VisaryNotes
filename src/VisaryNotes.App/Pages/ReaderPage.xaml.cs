@@ -10,7 +10,7 @@ using VisaryNotes.Core.Theming;
 
 namespace VisaryNotes.App.Pages;
 
-/// <summary>Reading and Original views with highlights and Quote to note (docs/SPEC.md 7.3 to 7.8).</summary>
+/// <summary>Reading and Original views with highlights and Quote to note.</summary>
 public partial class ReaderPage : ContentPage, IQueryAttributable
 {
     private readonly LibraryRepository _repo;
@@ -145,7 +145,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
 #if ANDROID
         var cancel = new CancellationTokenSource();
         _pdfRender = cancel;
-        // Twice the screen width, so a page stays sharp when pinch zoomed (docs/SPEC.md R14).
+        // Twice the screen width, so a page stays sharp when pinch zoomed.
         var width = (int)Math.Min(DeviceDisplay.Current.MainDisplayInfo.Width, DeviceDisplay.Current.MainDisplayInfo.Height) * 2;
         var key = Path.GetFileNameWithoutExtension(_opened.Entry.Uri);
         _ = Platforms.Android.PdfPages.RenderAsync(_opened.Entry.Uri, key, width,
@@ -228,7 +228,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         PublishToWidget();
     }
 
-    /// <summary>Keeps the Continue Reading widget current (docs/SPEC.md 9.2).</summary>
+    /// <summary>Keeps the Continue Reading widget current.</summary>
     private void PublishToWidget()
     {
 #if ANDROID
@@ -238,7 +238,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     }
 
     /// <summary>
-    /// The read, quote and write loop is the app's core (docs/STRATEGY.md, VRIO R1) but selection is invisible
+    /// The read, quote and write loop is the app's core but selection is invisible
     /// until tried, so the first document opened shows how, once.
     /// </summary>
     private void ShowQuoteTipOnce()
@@ -256,7 +256,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         await Web.EvaluateJavaScriptAsync($"window.vnAddHighlight({JsonSerializer.Serialize(text)})");
     }
 
-    /// <summary>A tap on the page hides all chrome for immersive reading, a second tap shows it (docs/SPEC.md 4.5).</summary>
+    /// <summary>A tap on the page hides all chrome for immersive reading, a second tap shows it.</summary>
     private void SetChrome(bool on)
     {
         _chrome = on;

@@ -3,8 +3,8 @@ using VisaryNotes.Core.Theming;
 namespace VisaryNotes.App.Services;
 
 /// <summary>
-/// Pushes the active theme into the application resources so every DynamicResource updates at once
-/// (docs/SPEC.md 5.2). Colours come from tools/design/themes.json through the core library.
+/// Pushes the active theme into the application resources so every DynamicResource updates at once.
+/// Colours come from tools/design/themes.json through the core library.
 /// </summary>
 public sealed class ThemeService
 {
@@ -43,7 +43,7 @@ public sealed class ThemeService
 
         // Bars that sit over content (top strip, mode bar, toolbar) take a tint between paper and desk, so they
         // read as bars and never vanish into the page. The glass colour alone is almost the paper colour in the
-        // light themes, which left bars looking transparent on phones (docs/SPEC.md B1, B2).
+        // light themes, which left bars looking transparent on phones.
         var bar = Mix(C(t.Paper), C(t.Desk), 0.7f);
         r["Bar"] = t.IsHighContrast ? C(t.Paper) : Solid ? bar : bar.WithAlpha(BarAlpha);
         r["Clear"] = Colors.Transparent;

@@ -6,7 +6,7 @@ public sealed record SelectionAction(string Id, string Label);
 /// <summary>
 /// A WebView whose own actions join Android's text selection toolbar, next to Copy, Share and Select all
 /// (Platforms/Android/Handlers/SelectionWebViewHandler.cs). There is one toolbar for a selection, never a second
-/// menu drawn in the page on top of the system's, which is what the reader had before (docs/SPEC.md R15).
+/// menu drawn in the page on top of the system's, which is what the reader had before.
 /// </summary>
 public sealed class SelectionWebView : WebView
 {

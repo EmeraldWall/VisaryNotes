@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dark widget frost: 0.85 over Dusk glass (docs/DESIGN.md 9). -->
+<!-- Dark widget frost: 0.85 over Dusk glass. -->
 <resources>
     <color name="vn_widget_frost">#D9232628</color>
     <color name="vn_widget_ink">#ECEDEE</color>

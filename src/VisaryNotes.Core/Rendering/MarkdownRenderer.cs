@@ -5,7 +5,7 @@ using Markdig.Syntax.Inlines;
 
 namespace VisaryNotes.Core.Rendering;
 
-/// <summary>Markdown to HTML with Markdig (docs/SPEC.md 6.3).</summary>
+/// <summary>Markdown to HTML with Markdig.</summary>
 public static class MarkdownRenderer
 {
     // Raw HTML is disabled: Markdown files are untrusted and the viewer must never run their scripts.

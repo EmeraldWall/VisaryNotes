@@ -1,7 +1,7 @@
 namespace VisaryNotes.Core.Documents;
 
 /// <summary>
-/// The common tree every reader produces and every renderer and exporter consumes (docs/SPEC.md 7.6).
+/// The common tree every reader produces and every renderer and exporter consumes.
 /// </summary>
 public sealed class Document
 {

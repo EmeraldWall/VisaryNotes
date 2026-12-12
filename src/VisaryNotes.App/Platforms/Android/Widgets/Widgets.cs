@@ -6,7 +6,7 @@ using Android.Widget;
 namespace VisaryNotes.App.Platforms.Android.Widgets;
 
 /// <summary>
-/// Home screen widgets (docs/SPEC.md 9). Each tap opens MainActivity with an action extra that
+/// Home screen widgets. Each tap opens MainActivity with an action extra that
 /// App.RunActionAsync handles. Widget state lives in its own SharedPreferences file so a widget can
 /// draw without starting the MAUI app.
 /// </summary>

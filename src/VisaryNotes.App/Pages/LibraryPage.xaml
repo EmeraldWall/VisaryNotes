@@ -8,7 +8,7 @@
              Title="Library">
 
     <Grid>
-        <!-- Read zone: content scrolls under the glass strip and the dock (docs/DESIGN.md 5.2). -->
+        <!-- Read zone: content scrolls under the glass strip and the dock. -->
         <CollectionView x:Name="List" SelectionMode="None">
             <CollectionView.Header>
                 <VerticalStackLayout>
@@ -29,7 +29,7 @@
                             </VerticalStackLayout>
                         </Grid>
                     </controls:Pressable>
-                    <!-- First run: what the app is for, the promises that lower the cost of trying (docs/UX-REVIEW.md, TPB and IDT),
+                    <!-- First run: what the app is for, the promises that lower the cost of trying,
                          and the one way in the pill does not offer. Open file and New note are the pill's own buttons, not repeated here. -->
                     <VerticalStackLayout x:Name="EmptyText" IsVisible="False" Padding="{StaticResource InsetSheet}" Spacing="{StaticResource Sp3}">
                         <Label Text="Your reading and your notes, in one place" Style="{StaticResource T1}" FontFamily="FigtreeBold" MaxLines="2" LineBreakMode="WordWrap" />
@@ -52,7 +52,7 @@
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="pages:LibraryRow">
                     <!-- Row actions sit behind a visible more button instead of a hidden swipe, so they can be
-                         found, reached by TalkBack, and the list stays light to scroll (docs/UX-REVIEW.md). -->
+                         found, reached by TalkBack, and the list stays light to scroll. -->
                     <Grid BackgroundColor="{Binding RowFill}" ColumnDefinitions="*,Auto">
                         <!-- Tap opens (or ticks a task); a long press opens the row's actions, as on any Android list. -->
                         <controls:PressRow ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Sp3}"
@@ -103,7 +103,7 @@
             </Grid>
         </controls:GlassView>
 
-        <!-- Act zone: floating action pill above the filter tabs (docs/DESIGN.md 4.4, E1 to E3). -->
+        <!-- Act zone: floating action pill above the filter tabs. -->
         <VerticalStackLayout x:Name="Dock" VerticalOptions="End">
             <Grid x:Name="PillRow" Padding="{StaticResource InsetPillRow}">
                 <controls:ActionPill x:Name="Pill" />

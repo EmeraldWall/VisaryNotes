@@ -19,7 +19,7 @@ public sealed record ReaderSettings(Theme Theme, double FontSizePx = 17, string 
     double TopInsetPx = 0, double BottomInsetPx = 0, bool TaskBoxes = false);
 
 /// <summary>
-/// Turns the document model into a self contained HTML page for the in app WebView (docs/SPEC.md 7.3 and 7.4).
+/// Turns the document model into a self contained HTML page for the in app WebView.
 /// The page talks back to the app through visary:// navigations, which the app intercepts and cancels.
 /// </summary>
 public static class HtmlRenderer

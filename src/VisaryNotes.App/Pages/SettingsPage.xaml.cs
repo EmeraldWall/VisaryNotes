@@ -132,7 +132,7 @@ public partial class SettingsPage : ContentPage
             { Content = row };
             if (on)
             {
-                // Selected state is shown by a bar and a fill, not by colour alone (docs/DESIGN.md 7).
+                // Selected state is shown by a bar and a fill, not by colour alone.
                 var bar = new BoxView { WidthRequest = 4, HorizontalOptions = LayoutOptions.Start };
                 bar.SetDynamicResource(BoxView.ColorProperty, "Accent");
                 row.Add(bar, 0);

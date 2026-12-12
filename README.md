@@ -1,46 +1,62 @@
 # VisaryNotes
-A document reader and note taking app for Android phones, foldables and tablets, with a distinct glass design. Built with C# and .NET MAUI in Visual Studio.
 
-* Product and technical specification, positioning and open principles: [docs/SPEC.md](docs/SPEC.md)
-* UX review: [docs/UX-REVIEW.md](docs/UX-REVIEW.md)
-* Design rationale (CMF, colour theory, UX laws, one handed use, tokens): [docs/DESIGN.md](docs/DESIGN.md)
-* Strategy analysis (VRIO, Theory of Planned Behavior, Innovation Diffusion Theory): [docs/STRATEGY.md](docs/STRATEGY.md)
-* Design prototype sources: `design/prototype`
+Read what you're sent. Write what you think.
 
-## Build in Visual Studio
+VisaryNotes is a notebook and document reader for Android. It opens the files people send you, lets you write your own notes in Markdown, and links the two, so a quote in your notes always leads back to the page it came from.
 
-1. Install Visual Studio 2026 (or 2022 17.14 or later) with the **.NET Multi-platform App UI development** workload. It brings the .NET 10 SDK, the Android SDK and an emulator.
-2. Open `VisaryNotes.sln`.
-3. Set **VisaryNotes.App** as the startup project, pick an Android emulator or a USB connected phone in the run target list, and press F5.
-4. Run the Core tests from **Test Explorer** (`tests/VisaryNotes.Core.Tests`).
+## Read any document
 
-From a terminal with the `maui-android` workload installed:
+* Opens Word (DOCX and DOC), OpenDocument (ODT), RTF, PDF, Markdown and plain text files.
+* **Reading view** reflows the text to fit your phone. **Original view** shows the pages as they were made.
+* Pinch to zoom, find in the document, jump to any heading, and set the text size you like.
+* Picks up where you left off.
+* Open files straight from your file manager, email or chat app with "Open with" or "Share".
 
-```
-dotnet test tests/VisaryNotes.Core.Tests
-dotnet build src/VisaryNotes.App -f net10.0-android -c Release
-```
+## Write your notes
 
-The APK lands in `src/VisaryNotes.App/bin/Release/net10.0-android/com.vishvplus.visarynotes-Signed.apk`. It is signed with the debug key, so it can be sideloaded for testing but not published. Make signed releases with **Build > Archive** in Visual Studio.
+* Markdown notes with live styling: headings, bold, italic, lists, checklists, quotes, code and links.
+* Notes open ready to read; tap Edit to change them.
+* Share a note as a Word file, Markdown, plain text or a web page.
+* Search across every note.
+* Pin, rename, select several at once, and restore deleted notes from Trash for 30 days.
 
-## Layout
+## Quote and highlight
 
-* `src/VisaryNotes.Core`: readers (txt, Markdown, RTF, ODT, DOCX, DOC, PDF), document model, HTML rendering for the Reading and Original views, themes, SQLite library. No MAUI dependency, fully unit tested.
-* `src/VisaryNotes.App`: the MAUI app. Pages, glass controls, action pill, Android file intents and home screen widgets (`Platforms/Android`).
-* `tools/design`: tokens and themes, the source for every size, colour and font in the app.
+Select a passage in any document to highlight it or quote it into a note. Every quote keeps a link back to its source.
 
-## Design checks
+## Tasks and reminders
 
-```
-python3 tools/design/contrast.py           # every theme meets its contrast targets
-python3 tools/design/lint_layout.py src design/prototype   # no hard coded spacing, radius or font size
-python3 tools/design/generate.py           # regenerate MAUI, Android and CSS token files
-```
+* Turn any line into a task and give it a time.
+* The Tasks tab lists every open task from every note, soonest first.
+* Get a reminder at the right time, and tick the task off right from the notification.
 
-## Rights and principles
+## Made for one hand
 
-Copyright (c) 2026 VISHVPlus. All rights reserved, see [LICENSE](LICENSE). VisaryNotes is proprietary, source available software, not open source: the code is public so anyone can read how the app works and check its privacy promises, but it may not be copied, changed or redistributed. Third party components keep their own licences.
+The main buttons sit in a floating bar within reach of your thumb. Swipe it to the left or right to suit the hand you use.
 
-The app follows these principles whatever its licence: no telemetry, analytics, crash reporting or ads; no account; works offline; notes are plain Markdown files you own; the Google Play and GitHub builds come from the same public code. See [docs/SPEC.md](docs/SPEC.md) section 14.
+## Themes and widgets
 
-Bug reports, ideas and documents that open badly are welcome as issues. Code pull requests are not accepted for now.
+* Seven themes: Daylight, Sepia, Dusk, Night, OLED, and High Contrast in light and dark.
+* Home screen widgets to start a note or checklist in one tap, and to continue reading.
+
+## Private by design
+
+* No account, no ads, no tracking and no analytics.
+* Works fully offline. Nothing leaves your phone unless you share or export it.
+* Your notes are plain Markdown, so you can take them anywhere.
+
+## Requirements
+
+Android 8.0 or later.
+
+## Get VisaryNotes
+
+Coming soon to Google Play.
+
+## Feedback
+
+Found a bug, have an idea, or have a document that does not open well? Open an issue on this repository.
+
+## Rights
+
+Copyright (c) 2026 VISHVPlus. All rights reserved, see [LICENSE](LICENSE). VisaryNotes is proprietary software. The code is public so anyone can see how the app works and check its privacy promises, but it may not be copied, changed or redistributed. Third party components keep their own licences.

@@ -7,8 +7,7 @@ using System.Xml.Linq;
 namespace VisaryNotes.Core.Documents;
 
 /// <summary>
-/// Reads OpenDocument Text (.odt) and flat ODT (.fodt) into the shared document model
-/// (docs/SPEC.md 7.5, OASIS OpenDocument 1.3).
+/// Reads OpenDocument Text (.odt) and flat ODT (.fodt) into the shared document model.
 /// </summary>
 public sealed class OdtReader
 {

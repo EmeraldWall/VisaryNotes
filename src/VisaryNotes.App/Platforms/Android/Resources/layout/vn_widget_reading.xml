@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Continue Reading widget (docs/SPEC.md 9.2). The whole widget is one target. -->
+<!-- Continue Reading widget. The whole widget is one target. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/vn_root"
     android:layout_width="match_parent"
