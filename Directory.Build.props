@@ -5,5 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- The author of every VISHVPlus app and website, embedded in each build's metadata. -->
+    <Authors>VISHVPlus</Authors>
+    <Company>VISHVPlus</Company>
+    <Copyright>Copyright (c) 2026 VISHVPlus. All rights reserved.</Copyright>
   </PropertyGroup>
 </Project>
