@@ -40,8 +40,20 @@ public sealed class DocumentEntry
 
     public int ViewMode { get; set; }
 
-    /// <summary>False for a file opened from another app and not saved to the Library.</summary>
+    /// <summary>Every opened file is kept in the Library until the user removes it.</summary>
     public bool InLibrary { get; set; }
+
+    /// <summary>The app that sent the file, such as "Telegram", when Android tells.</summary>
+    public string? Source { get; set; }
+
+    /// <summary>True once the user has chosen the name, which is then never replaced.</summary>
+    public bool Named { get; set; }
+
+    /// <summary>True once the text is in the search index.</summary>
+    public bool Indexed { get; set; }
+
+    /// <summary>When it left the Library. The file is deleted some time later, highlights and quotes are kept.</summary>
+    public DateTime? RemovedAt { get; set; }
 }
 
 [Table("highlights")]
@@ -54,7 +66,40 @@ public sealed class Highlight
     public int DocumentId { get; set; }
 
     public string Text { get; set; } = "";
+
+    // Where the passage is: the words around it and, in a document with pages, the page.
+    public string? Before { get; set; }
+    public string? After { get; set; }
+    public int Page { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>A passage picked in a document, with what is needed to find it again.</summary>
+public sealed record Passage(string Text, string Before = "", string After = "", int Page = 0);
+
+/// <summary>
+/// The link a quote keeps to its source, "visary-doc://12/34": document 12, highlight 34. Older quotes have no
+/// highlight number and open the document.
+/// </summary>
+public static class DocumentLink
+{
+    public const string Scheme = "visary-doc://";
+
+    public static string To(int documentId, int highlightId) => $"{Scheme}{documentId}/{highlightId}";
+
+    public static bool TryParse(string? url, out int documentId, out int highlightId)
+    {
+        documentId = highlightId = 0;
+        if (url is null || !url.StartsWith(Scheme, StringComparison.OrdinalIgnoreCase))
+            return false;
+        var parts = url[Scheme.Length..].Trim('/').Split('/');
+        if (!int.TryParse(parts[0], out documentId))
+            return false;
+        if (parts.Length > 1)
+            _ = int.TryParse(parts[1], out highlightId);
+        return true;
+    }
 }
 
 [Table("note_links")]
@@ -92,7 +137,7 @@ public enum LibraryItemKind
     Task
 }
 
-/// <summary>One row of the unified Library.</summary>
+/// <summary>One row of the unified Library. Find is set when a search matched inside the document.</summary>
 public sealed record LibraryItem(
     LibraryItemKind Kind,
     int Id,
@@ -104,7 +149,8 @@ public sealed record LibraryItem(
     bool Pinned,
     int TaskLine = -1,
     DateTime? Due = null,
-    bool Done = false)
+    bool Done = false,
+    string? Find = null)
 {
     public bool IsDocument => Kind == LibraryItemKind.Document;
     public bool IsTask => Kind == LibraryItemKind.Task;

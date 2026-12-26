@@ -64,7 +64,7 @@ public class RenderingTests
     public void Highlights_are_passed_to_the_page_safely()
     {
         var doc = new Document();
-        var html = HtmlRenderer.Render(doc, ViewMode.Reading, Settings, ["</script><script>alert(1)"]);
+        var html = HtmlRenderer.Render(doc, ViewMode.Reading, Settings, [new HighlightMark(1, "</script><script>alert(1)")]);
         Assert.DoesNotContain("</script><script>alert(1)", html);
     }
 

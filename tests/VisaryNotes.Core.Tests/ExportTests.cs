@@ -83,8 +83,8 @@ public class RemoveFromLibraryTests : IAsyncLifetime
     public async Task Keeps_highlights_and_quotes_and_undo_restores_the_entry()
     {
         var doc = await _repo.RecordOpenAsync("/x/report.odt", "report.odt", DocumentKind.Odt, addToLibrary: true);
-        await _repo.AddHighlightAsync(doc.Id, "key finding");
-        await _repo.QuoteToNoteAsync(doc.Id, "report.odt", "key finding");
+        await _repo.AddHighlightAsync(doc.Id, new Passage("key finding"));
+        await _repo.QuoteToNoteAsync(doc.Id, "report.odt", new Passage("key finding"));
 
         var highlights = (await _repo.GetHighlightsAsync(doc.Id)).Count;
 
@@ -141,7 +141,7 @@ public class TrashAndCleanUpTests : IAsyncLifetime
         var old = await _repo.RecordOpenAsync("/x/old.pdf", "old.pdf", DocumentKind.Pdf, addToLibrary: true);
         await Task.Delay(50);
         var fresh = await _repo.RecordOpenAsync("/x/new.pdf", "new.pdf", DocumentKind.Pdf, addToLibrary: true);
-        await _repo.AddHighlightAsync(old.Id, "keep me");
+        await _repo.AddHighlightAsync(old.Id, new Passage("keep me"));
 
         // Everything opened before the fresh document counts as stale.
         var removed = await _repo.CleanUpDocumentsAsync(fresh.LastOpenedAt);

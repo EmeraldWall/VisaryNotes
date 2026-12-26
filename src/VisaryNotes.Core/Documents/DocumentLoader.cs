@@ -16,25 +16,49 @@ public enum DocumentKind
 }
 
 /// <summary>A document opened for viewing, ready to render in either view mode.</summary>
-public sealed class LoadedDocument
+public sealed class LoadedDocument : IDisposable
 {
     public required string FileName { get; init; }
     public required DocumentKind Kind { get; init; }
     public Document? Model { get; init; }
     public string? Markdown { get; init; }
 
+    /// <summary>Set for a PDF, which is read page by page instead of all at once.</summary>
+    public PdfSession? Pdf { get; init; }
+
     public string Title => Kind == DocumentKind.Markdown
         ? MarkdownRenderer.TitleOf(Markdown ?? "")
-        : string.IsNullOrWhiteSpace(Model?.Title) ? FileName : Model!.Title;
+        : (Pdf?.Title ?? Model?.Title) is { } title && !string.IsNullOrWhiteSpace(title) ? title : FileName;
 
-    public string Html(ViewMode mode, ReaderSettings settings, IReadOnlyCollection<string>? highlights = null)
+    /// <summary>False only for a scanned PDF, which has pages but no text to reflow, search or quote.</summary>
+    public bool HasText => Pdf?.HasText ?? true;
+
+    public void Dispose() => Pdf?.Dispose();
+
+    public string Html(ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null)
     {
+        if (Pdf is not null)
+            return HtmlRenderer.RenderPdf(Pdf, mode, settings, highlights);
         if (Kind == DocumentKind.Markdown)
             return HtmlRenderer.Page(MarkdownRenderer.ToHtml(Markdown ?? "", null, settings.AllowRemoteImages), ViewMode.Reading, settings, null, highlights);
         return HtmlRenderer.Render(Model!, mode, settings, highlights);
     }
 
-    public string PlainText() => Kind == DocumentKind.Markdown ? MarkdownRenderer.ToPlainText(Markdown ?? "") : Model?.PlainText() ?? "";
+    /// <summary>All the text, for search. A PDF is read here page by page, so call it off the UI thread.</summary>
+    public string PlainText(CancellationToken cancel = default)
+    {
+        if (Kind == DocumentKind.Markdown)
+            return MarkdownRenderer.ToPlainText(Markdown ?? "");
+        if (Pdf is null)
+            return Model?.PlainText() ?? "";
+        var sb = new System.Text.StringBuilder();
+        for (var n = 1; n <= Pdf.Pages.Count; n++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            sb.AppendLine(Pdf.PageText(n)).AppendLine();
+        }
+        return sb.ToString().Trim();
+    }
 }
 
 /// <summary>Chooses a reader by file extension and MIME type.</summary>
@@ -84,7 +108,7 @@ public static class DocumentLoader
             DocumentKind.Odt => new LoadedDocument { FileName = fileName, Kind = kind, Model = OdtReader.Read(stream, fileName) },
             DocumentKind.Docx => new LoadedDocument { FileName = fileName, Kind = kind, Model = DocxReader.Read(stream, fileName) },
             DocumentKind.Doc => new LoadedDocument { FileName = fileName, Kind = kind, Model = DocReader.Read(stream, fileName) },
-            DocumentKind.Pdf => new LoadedDocument { FileName = fileName, Kind = kind, Model = PdfReader.Read(stream, fileName) },
+            DocumentKind.Pdf => new LoadedDocument { FileName = fileName, Kind = kind, Pdf = PdfSession.Open(bytes, fileName) },
             _ => throw new DocumentReadException($"{Path.GetExtension(fileName)} files are not supported yet.")
         };
     }
