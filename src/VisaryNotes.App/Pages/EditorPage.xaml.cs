@@ -197,8 +197,8 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     private void LinePrefix(string prefix)
     {
         var (start, length) = Body.Selection;
-        var line = start == 0 ? 0 : (Body.Text ?? "").LastIndexOf('\n', start - 1) + 1;
-        Change(new TextChange(line, "", prefix), start + prefix.Length, length);
+        var (change, at, selected) = ListTyping.Mark(Body.Text ?? "", start, length, prefix);
+        Change(change, at, selected);
     }
 
     /// <summary>Puts a new version of the whole note in place by changing only what differs.</summary>
@@ -313,7 +313,8 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     private async Task ShowPreviewAsync()
     {
         await SaveAsync();
-        var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(Body.Text ?? ""), ViewMode.Reading, new ReaderSettings(_themes.Current, _settings.ReadingFontSize, TaskBoxes: true));
+        var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(Body.Text ?? "", sayTime: BottomSheet.When), ViewMode.Reading,
+            new ReaderSettings(_themes.Current, _settings.ReadingFontSize, TopInsetPx: Strip.Height, BottomInsetPx: Pill.Height, TaskBoxes: true));
         Preview.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
         Body.PutAway();
         Body.IsVisible = false;
@@ -357,7 +358,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
             new SheetOption(T("Word (.docx)"), () => Send(".docx", () => Core.Export.DocxWriter.FromMarkdown(_note.Body, title))),
             new SheetOption(T("Plain text (.txt)"), () => Send(".txt", () => Text(MarkdownRenderer.ToPlainText(_note.Body)))),
             new SheetOption(T("Markdown (.md)"), () => Send(".md", () => Text(_note.Body))),
-            new SheetOption(T("Web page (.html)"), () => Send(".html", () => Text(HtmlRenderer.Page(MarkdownRenderer.ToHtml(_note.Body), ViewMode.Reading, new ReaderSettings(ThemeCatalog.Get("Daylight")))))));
+            new SheetOption(T("Web page (.html)"), () => Send(".html", () => Text(HtmlRenderer.Page(MarkdownRenderer.ToHtml(_note.Body, sayTime: BottomSheet.Date), ViewMode.Reading, new ReaderSettings(ThemeCatalog.Get("Daylight")))))));
 
         static byte[] Text(string s) => System.Text.Encoding.UTF8.GetBytes(s);
 

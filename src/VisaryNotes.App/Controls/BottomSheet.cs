@@ -124,6 +124,12 @@ public static class BottomSheet
         return $"{day} {LanguageService.Time(at)}";
     }
 
+    /// <summary>The same for a task in a note, which may have a day but no hour.</summary>
+    public static string When(DateTime at, bool hasTime) => hasTime ? When(at) : When(at)[..^(LanguageService.Time(at).Length + 1)];
+
+    /// <summary>A reminder time with its full date, for a note that leaves the phone and may be read another day.</summary>
+    public static string Date(DateTime at, bool hasTime) => at.ToString("ddd d MMM yyyy", L.Culture) + (hasTime ? " " + LanguageService.Time(at) : "");
+
     /// <summary>Closes the open sheet on a page, as the back button does. Returns false if none was open.</summary>
     public static bool Dismiss(Page page)
     {

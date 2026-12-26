@@ -212,7 +212,7 @@
 
   if (config.taskBoxes) {
     // In a note's view each task box can be ticked; the app finds the task by its position.
-    Array.prototype.forEach.call(document.querySelectorAll('li.task-list-item > input[type=checkbox]'), function (box, i) {
+    Array.prototype.forEach.call(document.querySelectorAll('li.task-list-item input[type=checkbox]'), function (box, i) {
       box.disabled = false;
       box.addEventListener('click', function (e) { e.stopPropagation(); send('task', { i: i }); });
     });

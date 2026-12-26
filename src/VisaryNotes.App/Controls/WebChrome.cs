@@ -63,14 +63,13 @@ public sealed class WebChrome
 
     private async Task SendAsync()
     {
-        if (_web.Parent is not VisualElement root || !_web.IsVisible || _web.Width <= 0)
+        if (_web.Parent is null || !Shown(_web) || _web.Width <= 0)
             return;
 
-        // Insets are measured relative to the WebView, which can sit below a system inset while the bars are
-        // measured from the page root.
-        var web = Bounds(_web, root);
-        var top = _top() is { } t && Shown(t, root) ? Math.Max(0, Bounds(t, root).Bottom - web.Y) : 0;
-        var bottom = _bottom() is { } b && Shown(b, root) ? Math.Max(0, web.Bottom - Bounds(b, root).Top) : 0;
+        // The WebView and the bars can have different parents, so all are measured from the page.
+        var web = Bounds(_web);
+        var top = _top() is { } t && Shown(t) ? Math.Max(0, Bounds(t).Bottom - web.Y) : 0;
+        var bottom = _bottom() is { } b && Shown(b) ? Math.Max(0, web.Bottom - Bounds(b).Top) : 0;
         if (Immersive)
             (top, bottom) = (_lastTop, _lastBottom);
         else
@@ -89,19 +88,19 @@ public sealed class WebChrome
 
     private static double Round(double v) => Math.Round(v, 1);
 
-    private static bool Shown(VisualElement v, VisualElement root)
+    private static bool Shown(VisualElement v)
     {
-        for (Element? e = v; e is not null && e != root; e = e.Parent)
+        for (Element? e = v; e is not null and not Page; e = e.Parent)
             if (e is VisualElement ve && !ve.IsVisible)
                 return false;
         return true;
     }
 
-    /// <summary>Bounds in the coordinate space of the WebView's parent, which also holds the bars.</summary>
-    private static Rect Bounds(VisualElement v, VisualElement root)
+    /// <summary>Bounds within the page.</summary>
+    private static Rect Bounds(VisualElement v)
     {
         double x = 0, y = 0;
-        for (Element? e = v; e is not null && e != root; e = e.Parent)
+        for (Element? e = v; e is not null and not Page; e = e.Parent)
         {
             if (e is VisualElement ve)
             {

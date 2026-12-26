@@ -81,6 +81,10 @@ public static partial class NoteTasks
     public static string Mark(DateTime due, bool hasTime = true) =>
         "(@" + due.ToString(hasTime ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd", CultureInfo.InvariantCulture) + ")";
 
+    /// <summary>The first reminder time written in a text: where it is and what it says. Null when there is none.</summary>
+    internal static (int Start, int Length, DateTime Due, bool HasTime)? FindDue(string text) =>
+        DueMark().Match(text) is { Success: true } m && ReadDue(m.Value) is ({ } due, var hasTime) ? (m.Index, m.Length, due, hasTime) : null;
+
     private static (DateTime? Due, bool HasTime) ReadDue(string text)
     {
         var m = DueMark().Match(text);
