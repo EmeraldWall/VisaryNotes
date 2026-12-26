@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vn_widget_capture">Quick capture</string>
+    <string name="vn_widget_reading">Continue reading</string>
     <string name="vn_widget_capture_desc">New note, checklist or open a file in one tap</string>
     <string name="vn_widget_reading_desc">Pick up the last document where you left it</string>
+    <string name="vn_new_note">New note</string>
+    <string name="vn_new_checklist">Checklist</string>
+    <string name="vn_open_file">Open file</string>
+    <string name="vn_nothing_open">Nothing open yet</string>
 </resources>

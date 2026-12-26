@@ -18,10 +18,10 @@ public class RenderingTests
     }
 
     [Fact]
-    public void Markdown_blocks_remote_images_unless_allowed()
+    public void Markdown_shows_web_pictures_as_links()
     {
-        Assert.DoesNotContain("example.org", MarkdownRenderer.ToHtml("![a](https://example.org/a.png)"));
-        Assert.Contains("example.org", MarkdownRenderer.ToHtml("![a](https://example.org/a.png)", allowRemoteImages: true));
+        Assert.DoesNotContain("<img", MarkdownRenderer.ToHtml("![a](https://example.org/a.png)"));
+        Assert.Contains("<a href=\"https://example.org/a.png\">a</a>", MarkdownRenderer.ToHtml("![a](https://example.org/a.png)"));
     }
 
     [Fact]

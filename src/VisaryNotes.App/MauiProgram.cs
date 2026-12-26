@@ -12,6 +12,7 @@ public static class MauiProgram
 
     public static MauiApp CreateMauiApp()
     {
+        Services.LanguageService.Apply();
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
@@ -38,11 +39,12 @@ public static class MauiProgram
         builder.Services.AddSingleton<SettingsService>();
         builder.Services.AddSingleton<ThemeService>();
         builder.Services.AddSingleton<DocumentService>();
-        builder.Services.AddSingleton<AppShell>();
+        builder.Services.AddTransient<AppShell>();
         builder.Services.AddTransient<LibraryPage>();
         builder.Services.AddTransient<ReaderPage>();
         builder.Services.AddTransient<EditorPage>();
         builder.Services.AddTransient<SettingsPage>();
+        builder.Services.AddTransient<AboutPage>();
 
 #if ANDROID
         Platforms.Android.Handlers.MarkdownSpans.Register();

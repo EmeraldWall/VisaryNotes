@@ -1,7 +1,8 @@
-using System.Globalization;
 using Microsoft.Maui.Controls.Shapes;
 using VisaryNotes.App.Services;
+using VisaryNotes.Core.Localization;
 using VisaryNotes.Core.Theming;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Controls;
 
@@ -37,9 +38,9 @@ public sealed class DateTimeChooser : VerticalStackLayout
         Look(_month, "FigtreeBold", "FontTitle");
         _month.HorizontalTextAlignment = TextAlignment.Center;
         var header = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)] };
-        header.Add(IconButton(Icons.Back, "Previous month", () => ShowMonth(-1)), 0, 0);
+        header.Add(IconButton(Icons.Back, T("Previous month"), () => ShowMonth(-1)), 0, 0);
         header.Add(_month, 1, 0);
-        header.Add(IconButton(Icons.Forward, "Next month", () => ShowMonth(1)), 2, 0);
+        header.Add(IconButton(Icons.Forward, T("Next month"), () => ShowMonth(1)), 2, 0);
         _month.VerticalTextAlignment = TextAlignment.Center;
 
         Look(_hour, "FigtreeBold", "FontTitle");
@@ -49,15 +50,15 @@ public sealed class DateTimeChooser : VerticalStackLayout
             ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Star)],
             ColumnSpacing = ThemeCatalog.Token("space", "sp-2")
         };
-        time.Add(Stepper(_hour, "hour", h => Value = Value.Date + new TimeSpan((Value.Hour + h + 24) % 24, Value.Minute, 0)), 0, 0);
+        time.Add(Stepper(_hour, T("An hour earlier"), T("An hour later"), h => Value = Value.Date + new TimeSpan((Value.Hour + h + 24) % 24, Value.Minute, 0)), 0, 0);
         var colon = new Label { Text = ":", VerticalTextAlignment = TextAlignment.Center };
         Look(colon, "FigtreeBold", "FontTitle");
         time.Add(colon, 1, 0);
-        time.Add(Stepper(_minute, "minute", m => Value = Value.Date + new TimeSpan(Value.Hour, (Value.Minute + m * MinuteStep + 60) % 60, 0)), 2, 0);
+        time.Add(Stepper(_minute, T("Minutes earlier"), T("Minutes later"), m => Value = Value.Date + new TimeSpan(Value.Hour, (Value.Minute + m * MinuteStep + 60) % 60, 0)), 2, 0);
 
         foreach (var hour in QuickHours)
         {
-            var label = new Label { Text = $"{hour:00}:00", VerticalTextAlignment = TextAlignment.Center, HorizontalTextAlignment = TextAlignment.Center };
+            var label = new Label { Text = LanguageService.Time(DateTime.Today.AddHours(hour)), VerticalTextAlignment = TextAlignment.Center, HorizontalTextAlignment = TextAlignment.Center };
             Look(label, "FigtreeSemiBold", "FontUi");
             var chip = new Pressable(() =>
             {
@@ -72,7 +73,7 @@ public sealed class DateTimeChooser : VerticalStackLayout
                 Content = label
             };
             chip.SetDynamicResource(Border.StrokeProperty, "LineBrush");
-            SemanticProperties.SetDescription(chip, $"Set time to {hour:00}:00");
+            SemanticProperties.SetDescription(chip, label.Text);
             _quick.Add(chip);
         }
 
@@ -113,13 +114,13 @@ public sealed class DateTimeChooser : VerticalStackLayout
 
     private void Refresh()
     {
-        var culture = CultureInfo.CurrentCulture;
+        var culture = L.Culture;
         _month.Text = _shownMonth.ToString("MMMM yyyy", culture);
-        _hour.Text = Value.Hour.ToString("00", culture);
+        _hour.Text = LanguageService.Uses24Hours ? Value.Hour.ToString("00", culture) : Value.ToString("h tt", culture);
         _minute.Text = Value.Minute.ToString("00", culture);
-        _summary.Text = $"Remind me {BottomSheet.When(Value)}";
-        SemanticProperties.SetDescription(_hour, $"Hour {Value.Hour}");
-        SemanticProperties.SetDescription(_minute, $"Minute {Value.Minute}");
+        _summary.Text = T("Remind me {0}", BottomSheet.When(Value));
+        SemanticProperties.SetDescription(_hour, T("Hour {0}", _hour.Text));
+        SemanticProperties.SetDescription(_minute, T("Minute {0}", _minute.Text));
 
         _days.Children.Clear();
         _days.RowDefinitions.Clear();
@@ -159,18 +160,18 @@ public sealed class DateTimeChooser : VerticalStackLayout
                 Content = label,
                 IsEnabled = !past
             };
-            SemanticProperties.SetDescription(cell, day.ToString("dddd d MMMM", culture) + (chosen ? ", chosen" : "") + (past ? ", past" : ""));
+            SemanticProperties.SetDescription(cell, day.ToString("dddd d MMMM", culture) + (chosen ? ", " + T("selected") : ""));
             var index = offset + d - 1;
             _days.Add(cell, index % 7, index / 7);
         }
     }
 
-    private static DayOfWeek FirstDay => CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+    private static DayOfWeek FirstDay => L.Culture.DateTimeFormat.FirstDayOfWeek;
 
     private static Grid WeekdayRow()
     {
         var row = new Grid { ColumnSpacing = 2 };
-        var names = CultureInfo.CurrentCulture.DateTimeFormat.ShortestDayNames;
+        var names = L.Culture.DateTimeFormat.ShortestDayNames;
         for (var c = 0; c < 7; c++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
@@ -183,14 +184,14 @@ public sealed class DateTimeChooser : VerticalStackLayout
     }
 
     /// <summary>A value between a minus and a plus button, each a full size target.</summary>
-    private static Grid Stepper(Label value, string name, Action<int> step)
+    private static Grid Stepper(Label value, string earlier, string later, Action<int> step)
     {
         value.HorizontalTextAlignment = TextAlignment.Center;
         value.VerticalTextAlignment = TextAlignment.Center;
         var grid = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)] };
-        grid.Add(TextButton("−", $"Earlier {name}", () => step(-1)), 0, 0);
+        grid.Add(TextButton("−", earlier, () => step(-1)), 0, 0);
         grid.Add(value, 1, 0);
-        grid.Add(TextButton("+", $"Later {name}", () => step(1)), 2, 0);
+        grid.Add(TextButton("+", later, () => step(1)), 2, 0);
         return grid;
     }
 

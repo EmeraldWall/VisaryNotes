@@ -15,6 +15,7 @@
     <!-- The design tokens are the single source of truth. -->
     <EmbeddedResource Include="..\..\tools\design\themes.json" LogicalName="VisaryNotes.themes.json" />
     <EmbeddedResource Include="..\..\tools\design\tokens.json" LogicalName="VisaryNotes.tokens.json" />
+    <EmbeddedResource Include="Localization\*.json" LogicalName="VisaryNotes.text.%(Filename).json" />
     <EmbeddedResource Include="Rendering\Assets\*" LogicalName="VisaryNotes.%(Filename)%(Extension)" />
   </ItemGroup>
 

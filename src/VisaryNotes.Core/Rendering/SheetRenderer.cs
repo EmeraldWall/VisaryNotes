@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using VisaryNotes.Core.Documents;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Rendering;
 
@@ -30,13 +31,13 @@ public static class SheetRenderer
             var sheet = doc.Sheets[i];
             sb.Append(CultureInfo.InvariantCulture, $"<section class=\"sheet\" data-page=\"{i + 1}\" data-first=\"{FirstRow(sheet)}\" data-rows=\"{sheet.Rows.Count}\" hidden>");
             if (sheet.Rows.Count == 0)
-                sb.Append("<p class=\"notice no-index\">This sheet is empty.</p>");
+                sb.Append("<p class=\"notice no-index\">").Append(Esc(T("This sheet is empty."))).Append("</p>");
             else if (mode == ViewMode.Reading)
                 sb.Append("<div class=\"rows\"></div>");
             else
                 Table(sheet, sb);
             if (sheet.Cut)
-                sb.Append("<p class=\"notice no-index\">This sheet is very large. Only its first part is shown.</p>");
+                sb.Append("<p class=\"notice no-index\">").Append(Esc(T("This sheet is very large. Only its first part is shown."))).Append("</p>");
             sb.Append("</section>");
         }
         return sb.Append("</div>").ToString();
@@ -133,10 +134,9 @@ public static class SheetRenderer
     /// <summary>True for a place under a cell that was merged downwards from a row above.</summary>
     private static bool Covered(Sheet sheet, int r, int column)
     {
-        for (var up = r - 1; up >= 0 && up >= r - 60; up--)
-            foreach (var (c, cell) in sheet.Rows[up].Cells)
-                if (cell.RowSpan > r - up && column >= c && column < c + cell.ColumnSpan)
-                    return true;
+        foreach (var m in sheet.Tall)
+            if (r > m.From && r <= m.To && column >= m.Left && column <= m.Right)
+                return true;
         return false;
     }
 

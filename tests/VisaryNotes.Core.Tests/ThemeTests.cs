@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using VisaryNotes.Core.Theming;
 
 namespace VisaryNotes.Core.Tests;
@@ -71,5 +73,18 @@ public class ThemeTests
     {
         Assert.Equal(16, ThemeCatalog.Token("space", "sp-4"));
         Assert.Equal(56, ThemeCatalog.Token("size", "h-primary"));
+    }
+
+    /// <summary>A style that reads a token of its own name asks for itself without end, and the app stops at its first page.</summary>
+    [Fact]
+    public void No_two_styles_or_tokens_share_a_name() =>
+        Assert.Empty(Names().GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key));
+
+    private static IEnumerable<string> Names([CallerFilePath] string here = "")
+    {
+        var app = Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "src", "VisaryNotes.App");
+        return Directory.EnumerateFiles(Path.Combine(app, "Resources", "Styles"), "*.xaml", SearchOption.AllDirectories)
+            .Append(Path.Combine(app, "App.xaml"))
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), "x:Key=\"([^\"]+)\"").Select(m => m.Groups[1].Value));
     }
 }

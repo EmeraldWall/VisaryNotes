@@ -2,6 +2,7 @@ using Android.App;
 using Android.Appwidget;
 using Android.Content;
 using Android.Widget;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Platforms.Android.Widgets;
 
@@ -43,7 +44,7 @@ public static class WidgetActions
     }
 }
 
-[BroadcastReceiver(Label = "Quick capture", Exported = true)]
+[BroadcastReceiver(Label = "@string/vn_widget_capture", Exported = true)]
 [IntentFilter([AppWidgetManager.ActionAppwidgetUpdate])]
 [MetaData(AppWidgetManager.MetaDataAppwidgetProvider, Resource = "@xml/vn_widget_capture_info")]
 public sealed class QuickCaptureWidget : AppWidgetProvider
@@ -60,7 +61,7 @@ public sealed class QuickCaptureWidget : AppWidgetProvider
     }
 }
 
-[BroadcastReceiver(Label = "Continue reading", Exported = true)]
+[BroadcastReceiver(Label = "@string/vn_widget_reading", Exported = true)]
 [IntentFilter([AppWidgetManager.ActionAppwidgetUpdate])]
 [MetaData(AppWidgetManager.MetaDataAppwidgetProvider, Resource = "@xml/vn_widget_reading_info")]
 public sealed class ContinueReadingWidget : AppWidgetProvider
@@ -88,7 +89,7 @@ public sealed class ContinueReadingWidget : AppWidgetProvider
         {
             views.SetTextViewText(Resource.Id.vn_title, title);
             views.SetProgressBar(Resource.Id.vn_progress, 100, percent, false);
-            views.SetTextViewText(Resource.Id.vn_percent, $"{percent}% read");
+            views.SetTextViewText(Resource.Id.vn_percent, T("{0}% read", percent));
         }
         views.SetOnClickPendingIntent(Resource.Id.vn_root, WidgetActions.Open(context, title is null ? "open_file" : "continue_reading", 4));
         return views;

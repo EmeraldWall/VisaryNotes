@@ -16,7 +16,7 @@
         android:layout_weight="1"
         android:background="@drawable/vn_widget_primary"
         android:gravity="center"
-        android:text="New note"
+        android:text="@string/vn_new_note"
         android:textColor="@color/vn_widget_on_accent"
         android:textSize="@dimen/vn_text_ui"
         android:textStyle="bold" />
@@ -29,7 +29,7 @@
         android:layout_weight="1"
         android:background="@drawable/vn_widget_button"
         android:gravity="center"
-        android:text="Checklist"
+        android:text="@string/vn_new_checklist"
         android:textColor="@color/vn_widget_ink"
         android:textSize="@dimen/vn_text_ui"
         android:textStyle="bold" />
@@ -42,7 +42,7 @@
         android:layout_weight="1"
         android:background="@drawable/vn_widget_button"
         android:gravity="center"
-        android:text="Open file"
+        android:text="@string/vn_open_file"
         android:textColor="@color/vn_widget_ink"
         android:textSize="@dimen/vn_text_ui"
         android:textStyle="bold" />

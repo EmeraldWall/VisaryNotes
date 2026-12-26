@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using static VisaryNotes.Core.Documents.LittleEndian;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -22,11 +23,11 @@ internal sealed class CompoundFile
         _data = data;
         ReadOnlySpan<byte> magic = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
         if (data.Length < 512 || !data.AsSpan(0, 8).SequenceEqual(magic))
-            throw new DocumentReadException("This is not an older Office file. It may be another format with a new name.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var sectorShift = U16(data, 0x1E);
         var miniShift = U16(data, 0x20);
         if (sectorShift is not (9 or 12) || miniShift != 6)
-            throw new DocumentReadException("This older Office file has a layout that is not supported.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         _sectorSize = 1 << sectorShift;
         _miniSectorSize = 1 << miniShift;
         _miniCutoff = (uint)I32(data, 0x38);
@@ -95,7 +96,7 @@ internal sealed class CompoundFile
         if (!_entries.TryGetValue(name, out var e))
             return null;
         if (e.Size > ReadLimits.MaxFileBytes)
-            throw new DocumentReadException("A stream inside the .doc file is too large.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         return e.Size < _miniCutoff ? Chain(e.Start, e.Size, mini: true) : Chain(e.Start, e.Size, mini: false);
     }
 
@@ -103,7 +104,7 @@ internal sealed class CompoundFile
     {
         var off = (long)(sector + 1) * _sectorSize;
         if (off + _sectorSize > _data.Length)
-            throw new DocumentReadException("The .doc file is truncated.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         return (int)off;
     }
 
@@ -117,7 +118,7 @@ internal sealed class CompoundFile
         while (sector < 0xFFFFFFFA && ms.Length < size)
         {
             if (guard++ > fat.Count + 1)
-                throw new DocumentReadException("The .doc file has a looping sector chain.");
+                throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
             if (mini)
             {
                 var off = (long)sector * unit;

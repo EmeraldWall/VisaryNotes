@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -25,25 +26,25 @@ internal sealed class OfficePackage : IDisposable
     public OfficePackage(byte[] bytes, string kind)
     {
         if (bytes.Length < 4 || bytes[0] != 'P' || bytes[1] != 'K')
-            throw new DocumentReadException($"This file is not a {kind} file. It may be an older file with a new name.");
+            throw new DocumentReadException(T("This file is not a {0} file. It may be another format with a new name.", kind));
         try
         {
             _zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
         }
         catch (InvalidDataException ex)
         {
-            throw new DocumentReadException($"This {kind} file is damaged or was not downloaded completely.", ex);
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."), ex);
         }
         if (_zip.Entries.Count > ReadLimits.MaxZipEntries)
-            throw new DocumentReadException($"The {kind} file has too many parts.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         long total = 0;
         foreach (var e in _zip.Entries)
         {
             if (e.FullName.Contains("..") || e.FullName.StartsWith('/'))
-                throw new DocumentReadException($"The {kind} file contains an unsafe path.");
+                throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
             total += e.Length;
             if (total > ReadLimits.MaxUncompressedBytes)
-                throw new DocumentReadException($"The {kind} file expands to more than the allowed size.");
+                throw new DocumentReadException(T("This file is too large to open on a phone."));
             _entries.TryAdd(e.FullName.Replace('\\', '/'), e);
         }
     }

@@ -3,6 +3,7 @@ using VisaryNotes.App.Controls;
 using VisaryNotes.App.Services;
 using VisaryNotes.Core.Data;
 using VisaryNotes.Core.Theming;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Pages;
 
@@ -22,20 +23,20 @@ public partial class SettingsPage : ContentPage
         _repo = repo;
         InitializeComponent();
 
-        Hands.SetItems(["Left", "Centre", "Right"], (int)settings.Hand);
+        Hands.SetItems([T("Left"), T("Centre"), T("Right")], (int)settings.Hand);
         Hands.SelectedChanged += (_, i) =>
         {
             _settings.Hand = (Handedness)i;
             BuildPill();
         };
-        Densities.SetItems(["Comfortable", "Compact", "Dense"], (int)settings.Density);
+        Densities.SetItems([T("Comfortable"), T("Compact"), T("Dense")], (int)settings.Density);
         Densities.SelectedChanged += (_, i) => _settings.Density = (Density)i;
 
-        FontSizeLabel.Text = $"Text size {settings.ReadingFontSize:0}";
+        FontSizeLabel.Text = T("Text size {0}", settings.ReadingFontSize);
         void Step(int by)
         {
             _settings.ReadingFontSize += by;
-            FontSizeLabel.Text = $"Text size {_settings.ReadingFontSize:0}";
+            FontSizeLabel.Text = T("Text size {0}", _settings.ReadingFontSize);
         }
         Smaller.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => Step(-1)) });
         Larger.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => Step(1)) });
@@ -48,12 +49,25 @@ public partial class SettingsPage : ContentPage
             _settings.ReduceTransparency = e.Value;
             _themes.Apply();
         };
-        Remote.IsToggled = settings.AllowRemoteImages;
-        Remote.Toggled += (_, e) => _settings.AllowRemoteImages = e.Value;
+        // Languages are named in themselves, so whoever needs one can read it.
+        string[] codes = ["", .. Core.Localization.L.Languages.Select(l => l.Code)];
+        Languages.SetItems([T("Phone"), .. Core.Localization.L.Languages.Select(l => l.Name)], Math.Max(0, Array.IndexOf(codes, LanguageService.Chosen)));
+        Languages.SelectedChanged += (_, i) =>
+        {
+            LanguageService.Chosen = codes[i];
+            App.OnLanguageMayHaveChanged();
+        };
 
-        CleanRow.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await CleanUpAsync()) });
-        ReminderRow.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(ReminderService.OpenExactTimesSettings) });
-        ImportRow.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await ImportAsync()) });
+        void OnTap(Pressable row, Func<Task> run) => row.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await run()) });
+        OnTap(BackupRow, BackUpAsync);
+        OnTap(RestoreRow, RestoreAsync);
+        OnTap(ImportRow, ImportAsync);
+        OnTap(CleanRow, CleanUpAsync);
+        OnTap(ReminderRow, () => { ReminderService.OpenExactTimesSettings(); return Task.CompletedTask; });
+        OnTap(PrivacyRow, () => Shell.Current.GoToAsync("about?page=privacy"));
+        OnTap(LicencesRow, () => Shell.Current.GoToAsync("about?page=licences"));
+        var taken = StartTime.Taken is { } t ? " " + T("It opened in {0} seconds.", t.TotalSeconds.ToString("0.0", Culture)) : "";
+        Version.Text = T("VisaryNotes {0} by VISHVPlus.", AppInfo.VersionString) + $" .NET {Environment.Version.Major}." + taken;
         Pill.HandChanged += (_, hand) => Hands.Selected = (int)hand;
         BuildThemes();
         BuildPill();
@@ -62,17 +76,18 @@ public partial class SettingsPage : ContentPage
         Loaded += (_, _) =>
         {
             ShowReminderStatus();
+            _ = ShowStorageAsync();
             if (Window is { } window)
                 window.Resumed += (_, _) => ShowReminderStatus();
         };
     }
 
     private void ShowReminderStatus() => ReminderStatus.Text = ReminderService.ExactTimes
-        ? "On. Task reminders arrive on the minute."
-        : "Off. Android may delay reminders by a few minutes while the phone is idle. Tap to allow exact times.";
+        ? T("On. Task reminders arrive on the minute.")
+        : T("Off. Android may delay reminders by a few minutes while the phone is idle. Tap to allow exact times.");
 
     private void BuildPill() =>
-        Pill.SetActions([new PillAction(Icons.Back, "Back to Library", () => Shell.Current.GoToAsync(".."), IsPrimary: true)]);
+        Pill.SetActions([new PillAction(Icons.Back, T("Back to Library"), () => Shell.Current.GoToAsync(".."), IsPrimary: true)]);
 
     private void BuildThemes()
     {
@@ -102,14 +117,14 @@ public partial class SettingsPage : ContentPage
             };
             swatch.SetDynamicResource(Border.StrokeProperty, "LineBrush");
 
-            var note = theme.IsHighContrast ? "Maximum contrast, glass off" : theme.IsDark ? "Dark" : "Light";
+            var note = theme.IsHighContrast ? T("Maximum contrast, glass off") : theme.IsDark ? T("Dark") : T("Light");
             var text = new VerticalStackLayout
             {
                 VerticalOptions = LayoutOptions.Center,
                 Children =
                 {
                     new Label { Text = theme.Name, Style = (Style)Application.Current!.Resources["T1"] },
-                    new Label { Text = theme.Name == ThemeCatalog.DefaultTheme ? "Default. " + note : note, Style = (Style)Application.Current.Resources["T2"] }
+                    new Label { Text = theme.Name == ThemeCatalog.DefaultTheme ? T("Default") + ", " + note : note, Style = (Style)Application.Current.Resources["T2"] }
                 }
             };
             var row = new Grid
@@ -138,10 +153,17 @@ public partial class SettingsPage : ContentPage
                 row.Add(bar, 0);
                 item.SetDynamicResource(BackgroundColorProperty, "Fill");
             }
-            SemanticProperties.SetDescription(item, on ? $"{name}, selected" : name);
+            SemanticProperties.SetDescription(item, on ? name + ", " + T("selected") : name);
             ThemeList.Add(item);
             ThemeList.Add(new BoxView { HeightRequest = 1, Color = ThemeService.Res("Line") });
         }
+    }
+
+    private async Task ShowStorageAsync()
+    {
+        var bytes = await _docs.StorageAsync();
+        var size = bytes < 1024 * 1024 ? $"{Math.Ceiling(bytes / 1024.0):0} KB" : $"{bytes / (1024.0 * 1024):0.#} MB";
+        StorageStatus.Text = T("Documents take {0}. Removes those not opened in 30 days. Highlights and quotes are kept.", size);
     }
 
     /// <summary>Clears out documents nobody reads any more, without losing what the user marked in them.</summary>
@@ -150,26 +172,59 @@ public partial class SettingsPage : ContentPage
         var removed = await _repo.CleanUpDocumentsAsync(DateTime.UtcNow.AddDays(-30));
         if (removed.Count == 0)
         {
-            _ = Notice.ShowAsync(this, "Nothing to clean up. Every document was opened in the last 30 days.", above: PillRow);
+            _ = Notice.ShowAsync(this, T("Nothing to clean up. Every document was opened in the last 30 days."), above: PillRow);
             return;
         }
-        _ = Notice.ShowAsync(this, removed.Count == 1 ? "1 document removed" : $"{removed.Count} documents removed", "Undo", async () =>
+        _ = Notice.ShowAsync(this, N(removed.Count, "1 document removed", "{0} documents removed"), T("Undo"), async () =>
         {
             foreach (var id in removed)
                 await _repo.SaveToLibraryAsync(id);
         }, PillRow);
     }
 
+    private async Task BackUpAsync()
+    {
+        try
+        {
+            if (await _docs.BackUpAsync())
+                _ = Notice.ShowAsync(this, T("Backup saved. It is not locked, so keep it somewhere only you can open."), above: PillRow);
+        }
+        catch (Exception ex)
+        {
+            await BottomSheet.AlertAsync(this, T("The backup could not be saved"), DocumentService.Reason(ex));
+        }
+    }
+
+    private async Task RestoreAsync()
+    {
+        try
+        {
+            if (await _docs.RestoreAsync() is not { } result)
+                return;
+            _themes.Apply();
+            BuildThemes();
+            await ReminderService.RescheduleAsync();
+            await BottomSheet.AlertAsync(this, T("Backup restored"),
+                N(result.Notes, "1 note added", "{0} notes added") + ", " + N(result.Documents, "1 document added", "{0} documents added") + "."
+                + (result.Skipped > 0 ? " " + N(result.Skipped, "1 was already on this phone.", "{0} were already on this phone.") : ""));
+            await ShowStorageAsync();
+        }
+        catch (Exception ex)
+        {
+            await BottomSheet.AlertAsync(this, T("The backup could not be restored"), DocumentService.Reason(ex));
+        }
+    }
+
     private async Task ImportAsync()
     {
         try
         {
-            if (await _docs.ImportMarkdownAsync() is var count and > 0)
-                ImportStatus.Text = DocumentService.ImportedText(count);
+            if (await _docs.ImportMarkdownAsync() is { } count)
+                _ = Notice.ShowAsync(this, DocumentService.ImportedText(count), above: PillRow);
         }
         catch (Exception ex)
         {
-            await BottomSheet.AlertAsync(this, "Import failed", ex.Message);
+            await BottomSheet.AlertAsync(this, T("Import failed"), DocumentService.Reason(ex));
         }
     }
 

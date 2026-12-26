@@ -12,7 +12,6 @@ public static class PlainTextReader
         var bytes = ReadLimits.ReadAll(stream);
         var (text, encoding) = Decode(bytes);
         var doc = new Document { Title = Path.GetFileName(fileName), Format = DocumentFormat.PlainText };
-        doc.Warnings.Add($"Encoding: {encoding.WebName}. Line endings: {DetectLineEnding(text)}.");
 
         // Original view keeps the file exactly as written. Reading view reflows it (see HtmlRenderer).
         doc.Blocks.Add(new Preformatted(text.Replace("\r\n", "\n").Replace('\r', '\n')));

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -80,7 +81,7 @@ public sealed class RtfReader
     {
         var bytes = ReadLimits.ReadAll(stream);
         if (bytes.Length < 5 || Encoding.ASCII.GetString(bytes, 0, 5) != "{\\rtf")
-            throw new DocumentReadException("This file is not a valid RTF document.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var reader = new RtfReader(bytes);
         reader.Parse();
         var doc = reader._doc;
@@ -99,7 +100,7 @@ public sealed class RtfReader
                 case '{':
                     FlushBytes();
                     if (_stack.Count >= ReadLimits.MaxNestingDepth)
-                        throw new DocumentReadException("The RTF file is nested too deeply.");
+                        throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
                     _stack.Push(_s);
                     _s = _s.Clone();
                     _pos++;
@@ -545,12 +546,12 @@ public sealed class RtfReader
             }
             catch (FormatException)
             {
-                _doc.Warnings.Add("A picture could not be decoded and was skipped.");
+                _doc.Warnings.Add(T("A picture could not be decoded and was skipped."));
             }
         }
         else if (_pictMime is not null)
         {
-            _doc.Warnings.Add("A WMF, EMF or Mac picture was skipped. Only PNG and JPEG pictures are shown.");
+            _doc.Warnings.Add(T("A WMF, EMF or Mac picture was skipped. Only PNG and JPEG pictures are shown."));
         }
         _pictHex.Clear();
         _pictMime = null;

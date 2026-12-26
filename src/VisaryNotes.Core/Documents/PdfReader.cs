@@ -3,6 +3,7 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.PageSegmenter;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.ReadingOrderDetector;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.WordExtractor;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -26,7 +27,7 @@ public static class PdfReader
         return doc;
     }
 
-    public const string ScanWarning = "This PDF has no text layer, so it is probably scanned. Original view shows its pages.";
+    public static string ScanWarning => T("This PDF is a scan, so it has pictures of pages and no text to select or search.");
 
     /// <summary>
     /// The letters of a page with the text they stand for. In Hindi and other scripts where letters join and change
@@ -45,7 +46,7 @@ public static class PdfReader
                 var (first, last) = (letters[0], letters[^1]);
                 foreach (var l in letters)
                     real[l] = null;
-                real[first] = new Letter(span.ActualText.Trim('\uFEFF'), first.GlyphRectangle, first.GlyphRectangleLoose, first.StartBaseLine, last.EndBaseLine, letters.Sum(l => l.Width), first.FontSize,
+                real[first] = new Letter(span.ActualText.Trim('\uFEFF'), first.BoundingBox, first.GlyphRectangleLoose, first.StartBaseLine, last.EndBaseLine, letters.Sum(l => l.Width), first.FontSize,
                     first.FontDetails, first.RenderingMode, first.StrokeColor, first.FillColor, first.PointSize, first.TextSequence);
                 return;
             }

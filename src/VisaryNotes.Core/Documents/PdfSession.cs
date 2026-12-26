@@ -4,6 +4,7 @@ using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Exceptions;
 using UglyToad.PdfPig.Outline;
 using UglyToad.PdfPig.Tokens;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -45,21 +46,21 @@ public sealed class PdfSession : IDisposable
     /// <summary>The size of every page, in order.</summary>
     public IReadOnlyList<PageSetup> Pages { get; }
 
-    public static PdfSession Open(byte[] bytes, string fileName)
+    public static PdfSession Open(byte[] bytes, string fileName, string? password = null)
     {
         if (bytes.Length < 5 || !Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 1024)).Contains("%PDF-"))
-            throw new DocumentReadException("This file is not a PDF.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         try
         {
-            return new PdfSession(PdfDocument.Open(bytes, new ParsingOptions { UseLenientParsing = true }), fileName);
+            return new PdfSession(PdfDocument.Open(bytes, new ParsingOptions { UseLenientParsing = true, Password = password ?? "" }), fileName);
         }
-        catch (PdfDocumentEncryptedException ex)
+        catch (PdfDocumentEncryptedException)
         {
-            throw new DocumentReadException("This PDF is password protected.", ex);
+            throw new PasswordNeededException();
         }
         catch (Exception ex) when (ex is not DocumentReadException)
         {
-            throw new DocumentReadException("This PDF is damaged and could not be opened.", ex);
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."), ex);
         }
     }
 

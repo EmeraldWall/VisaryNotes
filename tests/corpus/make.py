@@ -1,7 +1,7 @@
 """Makes a set of documents like those students and office workers are sent, to test the readers on.
 
 Usage: python3 tests/corpus/make.py <output folder>
-Needs python-docx, python-pptx, openpyxl, xlwt, Pillow and LibreOffice (soffice). Everything in the files is invented.
+Needs python-docx, python-pptx, openpyxl, xlwt, Pillow, pikepdf and LibreOffice (soffice). Everything in the files is invented.
 
 Each base file is also saved by LibreOffice in the other formats, because every program writes them differently. The
 folder gets expect.json: for each file the words that must be found in it, or "error" when it must be refused.
@@ -308,6 +308,15 @@ def scan():
     expect['scan.pdf'] = []
 
 
+def locked():
+    """Salary slips and bank statements come with a password. Every locked file opens with 'asha1990'."""
+    import pikepdf
+    with pikepdf.open(path('circular-lo.pdf')) as pdf:
+        pdf.save(path('salary-slip-locked.pdf'), encryption=pikepdf.Encryption(user='asha1990', owner='owner', R=6))
+        pdf.save(path('statement-locked-old.pdf'), encryption=pikepdf.Encryption(user='asha1990', owner='owner', R=3, aes=False, metadata=False))
+    expect['salary-slip-locked.pdf'] = expect['statement-locked-old.pdf'] = 'error'
+
+
 def odd():
     """Names that say nothing or the wrong thing, and files that are broken."""
     for source, name in [('circular.docx', 'DOC-20261226-WA0003.doc'), ('circular-lo.doc', 'letter.docx'), ('lecture.pptx', 'file'), ('marks.xlsx', 'download.bin'), ('circular-lo.pdf', 'image.docx'), ('circular-lo.rtf', 'notice.doc')]:
@@ -328,7 +337,7 @@ def odd():
         expect[n] = 'error'
 
 
-for make in [marks, salary, big_sheet, old_xls, text_tables, lecture, pitch, notice, hindi, report, scan, odd]:
+for make in [marks, salary, big_sheet, old_xls, text_tables, lecture, pitch, notice, hindi, report, scan, locked, odd]:
     make()
 shutil.rmtree(path('tmp'), ignore_errors=True)
 json.dump(expect, open(path('expect.json'), 'w'), ensure_ascii=False, indent=1)

@@ -64,6 +64,13 @@ public sealed class Sheet
         return -1;
     }
 
+    /// <summary>Areas merged downwards, by place in <see cref="Rows"/> and column.</summary>
+    internal List<(int From, int To, int Left, int Right)> Tall { get; } = [];
+
+    /// <summary>One row as pairs of column name and value, for showing it by itself.</summary>
+    public IReadOnlyList<(string Name, string Value)> Fields(int row) =>
+        row < 0 || row >= Rows.Count ? [] : Rows[row].Cells.Where(c => c.Value.Text.Length > 0 && !HiddenColumns.Contains(c.Key)).Select(c => (ColumnName(c.Key), c.Value.Text)).ToList();
+
     /// <summary>What a column is called: its header, or its letter.</summary>
     public string ColumnName(int column) =>
         Header >= 0 && Rows[Header].Cells.TryGetValue(column, out var h) && h.Text.Length > 0 ? h.Text.ReplaceLineEndings(" ") : Letter(column);
@@ -97,6 +104,8 @@ public sealed class Sheet
             // Rows that are not kept cannot be spanned.
             var rows = Rows.Skip(at).TakeWhile(r => r.Number < row + rowSpan).Count();
             Rows[at].Cells[column] = cell with { ColumnSpan = Math.Clamp(columnSpan, 1, 200), RowSpan = Math.Max(1, rows) };
+            if (rows > 1)
+                Tall.Add((at, at + rows - 1, column, column + Math.Clamp(columnSpan, 1, 200) - 1));
         }
         while (Rows.Count > 0 && Rows[^1].Cells.Values.All(c => c.Text.Length == 0))
             Rows.RemoveAt(Rows.Count - 1);

@@ -21,7 +21,7 @@ public sealed record HighlightMark(int Id, string Text, string Before = "", stri
 /// <param name="TopInsetPx">Space the app's top bar covers, reserved from the first frame so text never starts under it.</param>
 /// <param name="BottomInsetPx">Space the app's bottom bars cover.</param>
 /// <param name="TaskBoxes">Task boxes can be ticked, which the page reports as a "task" message (a note's view).</param>
-public sealed record ReaderSettings(Theme Theme, double FontSizePx = 17, string ReadingFont = "Literata", bool AllowRemoteImages = false,
+public sealed record ReaderSettings(Theme Theme, double FontSizePx = 17, string ReadingFont = "Literata",
     double TopInsetPx = 0, double BottomInsetPx = 0, bool TaskBoxes = false);
 
 /// <summary>
