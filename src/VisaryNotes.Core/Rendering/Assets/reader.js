@@ -246,7 +246,7 @@
         if (i >= from - KEEP && i <= to + KEEP) return;
         if (!p.hasAttribute('data-ready')) return;
         var img = p.querySelector(':scope > img'), layer = p.querySelector('.pdf-text') || p.querySelector('.flow-body');
-        if (img) img.removeAttribute('src');
+        if (img) { img.removeAttribute('src'); img.className = ''; }
         layer.textContent = '';
         p.removeAttribute('data-ready');
       });
@@ -255,7 +255,10 @@
   }
   window.vnPageImage = function (n, src) {
     var img = pageElement(n) && pageElement(n).querySelector('img');
-    if (img) img.src = src;
+    if (!img) return;
+    // The page number stays until the picture is there to take its place.
+    img.onload = function () { img.className = 'drawn'; };
+    img.src = src;
   };
   var ruler;
   window.vnPageText = function (n, words) {

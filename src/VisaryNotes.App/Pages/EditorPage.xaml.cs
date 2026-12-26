@@ -115,7 +115,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         var previewing = PreviewHost.IsVisible;
         Pill.SetActions(
         [
-            new PillAction(Icons.Back, T("Back to Library"), () => Shell.Current.GoToAsync("..")),
+            new PillAction(Icons.Back, T("Back to Library"), () => Go.BackAsync(this)),
             new PillAction(previewing ? Icons.Edit : Icons.Preview, previewing ? T("Edit") : T("Preview"), TogglePreviewAsync, IsPrimary: true),
             new PillAction(Icons.Share, T("Share"), ShareAsync)
         ]);
