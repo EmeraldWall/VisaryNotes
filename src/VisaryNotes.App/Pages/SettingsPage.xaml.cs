@@ -93,7 +93,7 @@ public partial class SettingsPage : ContentPage
 
     private void ShowReminderStatus() => ReminderStatus.Text = ReminderService.ExactTimes
         ? T("On. Task reminders arrive on the minute.")
-        : T("Off. Android may delay reminders by a few minutes while the phone is idle. Tap to allow exact times.");
+        : T("Off. Reminders can be up to 10 minutes late, or an hour when the phone has not been used for long. Tap to allow exact times.");
 
     private void BuildPill() =>
         Pill.SetActions([new PillAction(Icons.Back, T("Back to Library"), () => Go.BackAsync(this), IsPrimary: true)]);
@@ -212,7 +212,6 @@ public partial class SettingsPage : ContentPage
                 return;
             _themes.Apply();
             BuildThemes();
-            await ReminderService.RescheduleAsync();
             string?[] added =
             [
                 result.Notes > 0 ? N(result.Notes, "1 note added", "{0} notes added") : null,
@@ -222,6 +221,7 @@ public partial class SettingsPage : ContentPage
             await BottomSheet.AlertAsync(this, T("Backup restored"), result.Notes + result.Documents == 0
                 ? T("Everything in it is already on this phone.")
                 : string.Join("\n", added.OfType<string>()));
+            await ReminderService.AskForSavedRemindersAsync(_repo);
             await ShowStorageAsync();
         }
         catch (Exception ex)

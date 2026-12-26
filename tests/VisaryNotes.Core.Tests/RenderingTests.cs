@@ -36,6 +36,10 @@ public class RenderingTests
     public void Note_title_comes_from_first_heading()
     {
         Assert.Equal("Garden plan", MarkdownRenderer.TitleOf("\n# Garden plan\n\nText"));
+        Assert.Equal("Call Sam", MarkdownRenderer.TitleOf("- [ ] Call **Sam** (@2026-12-27 10:09)\nText"));
+        Assert.Equal("milk", MarkdownRenderer.TitleOf("# \n- [ ] \n- milk"));
+        Assert.Equal("2 * 3 = snake_case", MarkdownRenderer.TitleOf("2 * 3 = snake_case"));
+        Assert.Equal("Untitled", MarkdownRenderer.TitleOf("# "));
     }
 
     [Fact]

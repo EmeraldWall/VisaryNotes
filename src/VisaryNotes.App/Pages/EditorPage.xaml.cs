@@ -44,6 +44,8 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         BuildPill();
     }
 
+    private bool _openedToRead;
+
     public async void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         // Shell applies the same query again when the user comes back from another page.
@@ -67,6 +69,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         SaveState.Text = _note.Id == 0 ? T("New note") : Status(T("Saved"));
         if (_note.Id != 0 && query.TryGetValue("mode", out var mode) && mode?.ToString() == "view")
         {
+            _openedToRead = true;
             await ShowPreviewAsync();
             return;
         }
@@ -219,12 +222,15 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         var text = Body.Text ?? "";
         var line = text.AsSpan(0, Body.Selection.Start).Count('\n');
         var task = NoteTasks.Parse(text).FirstOrDefault(t => t.Line == line);
-        var label = task?.Text ?? text.Split('\n')[line].Trim().TrimStart('-', '*', '+', ' ');
+        var label = task?.Text ?? text.Split('\n')[line].Trim().TrimStart('-', '*', '+', ' ', '#', '>');
         Body.PutAway();
         if (await ReminderService.AskAsync(this, label, task is null ? null : NoteTasks.ReminderAt(task), Dock) is { } when)
         {
             var changed = NoteTasks.SetDue(text, line, when.At);
-            Replace(changed, changed.Split('\n').Take(line + 1).Sum(l => l.Length + 1) - 1);
+            var lines = changed.Split('\n');
+            // The task of a heading is a new line below it.
+            var last = lines.Length > text.AsSpan().Count('\n') + 1 ? line + 2 : line + 1;
+            Replace(changed, lines.Take(last).Sum(l => l.Length + 1) - 1);
             await SaveAsync();
         }
         Body.Focus();
@@ -306,7 +312,12 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         Body.IsVisible = true;
         ToolbarGlass.IsVisible = true;
         BuildPill();
-        Body.Focus();
+        // A note opened to read has no cursor yet. Writing goes on at its end.
+        if (_openedToRead)
+            StartWriting();
+        else
+            Body.Focus();
+        _openedToRead = false;
     }
 
     /// <summary>The note as it reads. Task boxes can be ticked here; the formatting bar is hidden.</summary>

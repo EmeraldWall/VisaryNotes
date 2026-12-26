@@ -95,7 +95,8 @@ public static class BottomSheet
             choices.Add((T("This evening"), now.Date.AddHours(18)));
         choices.Add((T("Tomorrow morning"), now.Date.AddDays(1).AddHours(9)));
         var toMonday = ((int)DayOfWeek.Monday - (int)now.DayOfWeek + 7) % 7;
-        choices.Add((T("Next Monday"), now.Date.AddDays(toMonday == 0 ? 7 : toMonday).AddHours(9)));
+        if (toMonday != 1)
+            choices.Add((T("Next Monday"), now.Date.AddDays(toMonday == 0 ? 7 : toMonday).AddHours(9)));
 
         var labels = choices.Select(c => $"{c.Label}, {When(c.At)}").ToList();
         labels.Add(T("Pick a date and time"));
@@ -203,7 +204,12 @@ public static class BottomSheet
 
         if (options.Count > 0)
         {
-            var most = Math.Max(240, root.Height * 0.66 - 200);
+            // Long lists scroll inside the sheet, which leaves a quarter of the page in view. The last row in sight is
+            // cut in half, so it is plain that there is more.
+            var row = Size("size", "h-primary") + 1;
+            var most = Math.Max(240, root.Height * 0.75 - 190);
+            if (options.Count * row > most)
+                most = (Math.Floor(most / row - 0.5) + 0.5) * row;
             content.Add(new BoxView { HeightRequest = 1, Color = line });
             if (options.Count > LongList)
             {
@@ -224,7 +230,6 @@ public static class BottomSheet
                 var list = new VerticalStackLayout();
                 for (var i = 0; i < options.Count; i++)
                     list.Add(Row(i));
-                // Long lists scroll inside the sheet, which never covers more than two thirds of the page.
                 content.Add(new ScrollView { Content = list, MaximumHeightRequest = most });
             }
         }
