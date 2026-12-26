@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
@@ -62,43 +61,10 @@ public sealed class OdtReader
 
     private static Document ReadPackage(byte[] bytes)
     {
-        using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
-        if (zip.Entries.Count > ReadLimits.MaxZipEntries)
-            throw new DocumentReadException("The ODT package has too many entries.");
-        long total = 0;
-        foreach (var e in zip.Entries)
-        {
-            if (e.FullName.Contains("..") || e.FullName.StartsWith('/'))
-                throw new DocumentReadException("The ODT package contains an unsafe path.");
-            total += e.Length;
-            if (total > ReadLimits.MaxUncompressedBytes)
-                throw new DocumentReadException("The ODT package expands to more than the allowed size.");
-        }
-
-        XDocument? Entry(string name)
-        {
-            var e = zip.GetEntry(name);
-            if (e is null)
-                return null;
-            using var s = e.Open();
-            return LoadXml(s);
-        }
-
-        var content = Entry("content.xml") ?? throw new DocumentReadException("This file has no content.xml, so it is not a valid ODT document.");
-        var styles = Entry("styles.xml");
-        var meta = Entry("meta.xml");
-
-        var reader = new OdtReader(href =>
-        {
-            var e = zip.GetEntry(href.TrimStart('.', '/'));
-            if (e is null || e.Length > ReadLimits.MaxFileBytes)
-                return null;
-            using var s = e.Open();
-            using var ms = new MemoryStream();
-            s.CopyTo(ms);
-            return ms.ToArray();
-        });
-        return reader.Build(content.Root!, styles?.Root, meta?.Root);
+        using var package = new OfficePackage(bytes, "OpenDocument .odt");
+        var content = package.Xml("content.xml") ?? throw new DocumentReadException("This file has no readable content, so it is not a valid ODT document.");
+        var reader = new OdtReader(href => package.Bytes(href.TrimStart('.', '/')));
+        return reader.Build(content, package.Xml("styles.xml"), package.Xml("meta.xml"));
     }
 
     private static Document ReadFlat(byte[] bytes)

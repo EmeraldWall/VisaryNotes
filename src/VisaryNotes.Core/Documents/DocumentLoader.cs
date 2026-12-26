@@ -12,7 +12,12 @@ public enum DocumentKind
     // Stored in the library database as numbers, so new kinds go at the end.
     Docx,
     Doc,
-    Pdf
+    Pdf,
+    Xlsx,
+    Xls,
+    Csv,
+    Pptx,
+    Ppt
 }
 
 /// <summary>A document opened for viewing, ready to render in either view mode.</summary>
@@ -33,12 +38,81 @@ public sealed class LoadedDocument : IDisposable
     /// <summary>False only for a scanned PDF, which has pages but no text to reflow, search or quote.</summary>
     public bool HasText => Pdf?.HasText ?? true;
 
+    public bool IsSheet => Model?.Format == DocumentFormat.Sheet;
+    public bool IsSlides => Model?.Format == DocumentFormat.Slides;
+
+    /// <summary>True when the page asks for its parts as the reader moves, instead of holding everything.</summary>
+    public bool IsPaged => Pdf is not null || IsSlides;
+
+    public int PageCount => Pdf?.Pages.Count ?? (IsSlides ? Model!.Slides.Count : 0);
+
+    /// <summary>False when there is only one way to show the file: Markdown, and the older PowerPoint format.</summary>
+    public bool HasOriginal => Kind is not (DocumentKind.Markdown or DocumentKind.Ppt);
+
+    /// <summary>The way a file opens the first time. Pages, slides and tables show as they are; text is reflowed.</summary>
+    public static ViewMode FirstView(DocumentKind kind) =>
+        kind is DocumentKind.Pdf or DocumentKind.Pptx or DocumentKind.Xlsx or DocumentKind.Xls or DocumentKind.Csv ? ViewMode.Original : ViewMode.Reading;
+
+    /// <summary>The contents of one page or slide for the page's vnPageFlow. A PDF page in Original view is drawn by the app instead.</summary>
+    public string PageHtml(int page, ViewMode mode)
+    {
+        if (Pdf is not null)
+            return HtmlRenderer.Fragment(Pdf.Blocks(page));
+        if (!IsSlides || page < 1 || page > Model!.Slides.Count)
+            return "";
+        var slide = Model.Slides[page - 1];
+        return mode == ViewMode.Original && HasOriginal ? SlideRenderer.Draw(slide, Model.Page) : HtmlRenderer.Fragment(slide.ToBlocks());
+    }
+
+    /// <summary>
+    /// Every match of some text in a file that is not all in the page at once: the page or sheet, the place of the
+    /// match on that page, and for a workbook the row.
+    /// </summary>
+    public IEnumerable<(int Page, int At, int Row)> Find(string query, CancellationToken cancel = default)
+    {
+        var needle = Flat(query);
+        if (needle.Length == 0)
+            yield break;
+        if (IsSheet)
+        {
+            for (var s = 0; s < Model!.Sheets.Count; s++)
+                for (var r = 0; r < Model.Sheets[s].Rows.Count; r++)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    if (Model.Sheets[s].Rows[r].Cells.Values.Any(c => Flat(c.Text).Contains(needle, StringComparison.OrdinalIgnoreCase)))
+                        yield return (s + 1, 0, r);
+                }
+            yield break;
+        }
+        for (var p = 1; p <= PageCount; p++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var text = Flat(Pdf?.PageText(p) ?? string.Join('\n', Model!.Slides[p - 1].ToBlocks().Select(PlainOf)));
+            var at = 0;
+            for (var i = text.IndexOf(needle, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(needle, i + needle.Length, StringComparison.OrdinalIgnoreCase))
+                yield return (p, at++, 0);
+        }
+    }
+
+    private static string PlainOf(Block b)
+    {
+        var sb = new System.Text.StringBuilder();
+        b.AppendPlainText(sb);
+        return sb.ToString();
+    }
+
+    private static string Flat(string s) => string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     public void Dispose() => Pdf?.Dispose();
 
     public string Html(ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null)
     {
         if (Pdf is not null)
             return HtmlRenderer.RenderPdf(Pdf, mode, settings, highlights);
+        if (IsSheet)
+            return HtmlRenderer.RenderSheets(Model!, mode, settings, highlights);
+        if (IsSlides)
+            return HtmlRenderer.RenderSlides(Model!, HasOriginal ? mode : ViewMode.Reading, settings, highlights);
         if (Kind == DocumentKind.Markdown)
             return HtmlRenderer.Page(MarkdownRenderer.ToHtml(Markdown ?? "", null, settings.AllowRemoteImages), ViewMode.Reading, settings, null, highlights);
         return HtmlRenderer.Render(Model!, mode, settings, highlights);
@@ -76,6 +150,11 @@ public static class DocumentLoader
             ".docx" or ".docm" or ".dotx" => DocumentKind.Docx,
             ".doc" or ".dot" => DocumentKind.Doc,
             ".pdf" => DocumentKind.Pdf,
+            ".xlsx" or ".xlsm" or ".xltx" => DocumentKind.Xlsx,
+            ".xls" or ".xlt" => DocumentKind.Xls,
+            ".csv" or ".tsv" => DocumentKind.Csv,
+            ".pptx" or ".pptm" or ".ppsx" or ".potx" => DocumentKind.Pptx,
+            ".ppt" or ".pps" => DocumentKind.Ppt,
             _ => mimeType switch
             {
                 "text/markdown" or "text/x-markdown" => DocumentKind.Markdown,
@@ -84,17 +163,37 @@ public static class DocumentLoader
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => DocumentKind.Docx,
                 "application/msword" => DocumentKind.Doc,
                 "application/pdf" => DocumentKind.Pdf,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => DocumentKind.Xlsx,
+                "application/vnd.ms-excel" => DocumentKind.Xls,
+                "text/csv" or "text/comma-separated-values" or "text/tab-separated-values" => DocumentKind.Csv,
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation" => DocumentKind.Pptx,
+                "application/vnd.ms-powerpoint" => DocumentKind.Ppt,
                 "text/plain" => DocumentKind.PlainText,
                 _ => DocumentKind.Unsupported
             }
         };
     }
 
+    /// <summary>Reads a file. Whatever is wrong with it, the only exception is a DocumentReadException that says so in words.</summary>
     public static LoadedDocument Load(Stream stream, string fileName, string? mimeType = null)
     {
         var bytes = ReadLimits.ReadAll(stream);
+        if (bytes.Length == 0)
+            throw new DocumentReadException("This file is empty. It may not have been downloaded completely.");
+        try
+        {
+            return Load(bytes, fileName, mimeType);
+        }
+        catch (Exception ex) when (ex is not DocumentReadException)
+        {
+            throw new DocumentReadException("This file is damaged or was not downloaded completely.", ex);
+        }
+    }
+
+    private static LoadedDocument Load(byte[] bytes, string fileName, string? mimeType)
+    {
         var kind = Sniff(bytes, KindOf(fileName, mimeType));
-        stream = new MemoryStream(bytes);
+        var stream = new MemoryStream(bytes);
         return kind switch
         {
             DocumentKind.Markdown => new LoadedDocument
@@ -109,31 +208,95 @@ public static class DocumentLoader
             DocumentKind.Docx => new LoadedDocument { FileName = fileName, Kind = kind, Model = DocxReader.Read(stream, fileName) },
             DocumentKind.Doc => new LoadedDocument { FileName = fileName, Kind = kind, Model = DocReader.Read(stream, fileName) },
             DocumentKind.Pdf => new LoadedDocument { FileName = fileName, Kind = kind, Pdf = PdfSession.Open(bytes, fileName) },
-            _ => throw new DocumentReadException($"{Path.GetExtension(fileName)} files are not supported yet.")
+            DocumentKind.Xlsx => new LoadedDocument { FileName = fileName, Kind = kind, Model = XlsxReader.Read(stream, fileName) },
+            DocumentKind.Xls => new LoadedDocument { FileName = fileName, Kind = kind, Model = XlsReader.Read(stream, fileName) },
+            DocumentKind.Csv => new LoadedDocument { FileName = fileName, Kind = kind, Model = CsvReader.Read(stream, fileName) },
+            DocumentKind.Pptx => new LoadedDocument { FileName = fileName, Kind = kind, Model = PptxReader.Read(stream, fileName) },
+            DocumentKind.Ppt => new LoadedDocument { FileName = fileName, Kind = kind, Model = PptReader.Read(stream, fileName) },
+            _ => throw new UnsupportedDocumentException()
         };
     }
 
     /// <summary>
-    /// Word files are often saved with the wrong extension: a .doc that is really .docx or RTF, or the
-    /// reverse. The first bytes decide for the Word family; other kinds keep their extension.
+    /// What a file really is. Files are often sent with the wrong ending, or none, so the contents decide whenever they
+    /// can: every office format and PDF is known by its first bytes and, inside a zip or an older Office file, by the
+    /// parts it holds. Text formats keep what their name says.
     /// </summary>
     public static DocumentKind Sniff(byte[] bytes, DocumentKind byName)
     {
-        if (byName is not (DocumentKind.Doc or DocumentKind.Docx or DocumentKind.Unsupported) || bytes.Length < 8)
+        if (bytes.Length < 8)
             return byName;
         if (bytes[0] == 'P' && bytes[1] == 'K')
-            return byName == DocumentKind.Unsupported ? byName : DocumentKind.Docx;
+            return InsideZip(bytes) ?? byName;
         if (bytes[0] == 0xD0 && bytes[1] == 0xCF && bytes[2] == 0x11 && bytes[3] == 0xE0)
-            return DocumentKind.Doc;
-        if (bytes[0] == '{' && bytes[1] == '\\' && bytes[2] == 'r' && bytes[3] == 't' && bytes[4] == 'f')
+            return InsideOldOffice(bytes) ?? byName;
+        var head = System.Text.Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 1024));
+        if (head.StartsWith("{\\rtf", StringComparison.Ordinal))
             return DocumentKind.Rtf;
-        if (bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F')
+        if (head.Contains("%PDF-", StringComparison.Ordinal))
             return DocumentKind.Pdf;
+        // Many programs export "Excel" files that are tables of text.
+        if (byName is DocumentKind.Xls or DocumentKind.Xlsx && !bytes.AsSpan(0, Math.Min(bytes.Length, 1024)).Contains((byte)0) && !head.Contains('<'))
+            return DocumentKind.Csv;
+        if (byName == DocumentKind.Unsupported && LooksLikeText(bytes))
+            return DocumentKind.PlainText;
         return byName;
     }
 
+    private static DocumentKind? InsideZip(byte[] bytes)
+    {
+        try
+        {
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bytes), System.IO.Compression.ZipArchiveMode.Read);
+            foreach (var e in zip.Entries.Take(ReadLimits.MaxZipEntries))
+            {
+                if (e.FullName.StartsWith("word/", StringComparison.OrdinalIgnoreCase)) return DocumentKind.Docx;
+                if (e.FullName.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)) return DocumentKind.Xlsx;
+                if (e.FullName.StartsWith("ppt/", StringComparison.OrdinalIgnoreCase)) return DocumentKind.Pptx;
+            }
+            if (zip.GetEntry("mimetype") is { } mime)
+            {
+                using var reader = new StreamReader(mime.Open());
+                return reader.ReadToEnd().Trim() == "application/vnd.oasis.opendocument.text" ? DocumentKind.Odt : DocumentKind.Unsupported;
+            }
+            return DocumentKind.Unsupported;
+        }
+        catch (InvalidDataException)
+        {
+            // A damaged zip: its reader says so in words.
+            return null;
+        }
+    }
+
+    private static DocumentKind? InsideOldOffice(byte[] bytes)
+    {
+        try
+        {
+            var file = new CompoundFile(bytes);
+            if (file.Has("WordDocument")) return DocumentKind.Doc;
+            if (file.Has("Workbook") || file.Has("Book")) return DocumentKind.Xls;
+            if (file.Has("PowerPoint Document")) return DocumentKind.Ppt;
+            if (file.Has("EncryptedPackage")) throw new DocumentReadException("This file is password protected.");
+            return DocumentKind.Unsupported;
+        }
+        catch (DocumentReadException ex) when (!ex.Message.Contains("password", StringComparison.Ordinal))
+        {
+            return null;
+        }
+    }
+
+    private static bool LooksLikeText(byte[] bytes)
+    {
+        var part = bytes.AsSpan(0, Math.Min(bytes.Length, 4096));
+        var odd = 0;
+        foreach (var b in part)
+            if (b < 32 && b is not (9 or 10 or 12 or 13))
+                odd++;
+        return odd == 0;
+    }
+
     /// <summary>True for formats whose bytes are not text, so the plain text fallback would show garbage.</summary>
-    public static bool IsBinary(DocumentKind kind) => kind is DocumentKind.Doc or DocumentKind.Docx or DocumentKind.Pdf or DocumentKind.Odt;
+    public static bool IsBinary(DocumentKind kind) => kind is not (DocumentKind.Markdown or DocumentKind.PlainText or DocumentKind.Rtf or DocumentKind.Csv or DocumentKind.Unsupported);
 
     /// <summary>The fallback the viewer offers when a file cannot be parsed: show it as plain text.</summary>
     public static LoadedDocument AsPlainText(byte[] bytes, string fileName) => new()
@@ -152,6 +315,11 @@ public static class DocumentLoader
         DocumentKind.Docx => "DOCX",
         DocumentKind.Doc => "DOC",
         DocumentKind.Pdf => "PDF",
+        DocumentKind.Xlsx => "XLSX",
+        DocumentKind.Xls => "XLS",
+        DocumentKind.Csv => "CSV",
+        DocumentKind.Pptx => "PPTX",
+        DocumentKind.Ppt => "PPT",
         _ => "?"
     };
 }

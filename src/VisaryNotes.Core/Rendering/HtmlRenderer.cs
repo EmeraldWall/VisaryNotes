@@ -147,6 +147,25 @@ public static class HtmlRenderer
         return Page(body.ToString(), mode, settings, null, highlights, null, mode == ViewMode.Reading ? "flow" : "original");
     }
 
+    /// <summary>The frame of a presentation, filled in slide by slide like a PDF.</summary>
+    public static string RenderSlides(Document doc, ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null)
+    {
+        var body = new StringBuilder();
+        var reading = mode == ViewMode.Reading;
+        body.Append(reading ? "<main class=\"reading\">" : $"<div class=\"desk\" data-page-width-mm=\"{Num(doc.Page.WidthMm)}\">");
+        foreach (var s in doc.Slides)
+            if (reading)
+                body.Append(CultureInfo.InvariantCulture, $"<section class=\"flow-page\" data-page=\"{s.Number}\"><div class=\"flow-mark no-index\" aria-hidden=\"true\">{s.Number}</div><div class=\"flow-body\"></div></section>");
+            else
+                body.Append(CultureInfo.InvariantCulture, $"<section class=\"page slide\" data-page=\"{s.Number}\" style=\"width:{doc.Page.WidthMm:0.##}mm;height:{doc.Page.HeightMm:0.##}mm\"><div class=\"flow-body\"></div></section>");
+        body.Append(reading ? "</main>" : "</div>");
+        return Page(body.ToString(), mode, settings, null, highlights, doc.Warnings, reading ? "flow" : "original");
+    }
+
+    /// <summary>The frame of a workbook, filled in with rows as the reader moves.</summary>
+    public static string RenderSheets(Document doc, ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null) =>
+        Page(SheetRenderer.Frame(doc, mode), mode, settings, null, highlights, doc.Warnings, "sheet");
+
     /// <summary>The reflowed text of some blocks alone, to fill one page of <see cref="RenderPdf"/>.</summary>
     public static string Fragment(IEnumerable<Block> blocks)
     {

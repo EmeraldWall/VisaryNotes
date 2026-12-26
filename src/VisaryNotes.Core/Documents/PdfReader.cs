@@ -28,11 +28,43 @@ public static class PdfReader
 
     public const string ScanWarning = "This PDF has no text layer, so it is probably scanned. Original view shows its pages.";
 
+    /// <summary>
+    /// The letters of a page with the text they stand for. In Hindi and other scripts where letters join and change
+    /// places, a PDF draws shapes that are not letters and keeps the real text beside them (ActualText). Reading the
+    /// shapes alone gives words that look nearly right but cannot be searched or copied.
+    /// </summary>
+    internal static List<Letter> Letters(Page page)
+    {
+        var real = new Dictionary<Letter, Letter?>(ReferenceEqualityComparer.Instance);
+        void Visit(MarkedContentElement span, int depth)
+        {
+            var letters = span.Letters;
+            if (!string.IsNullOrEmpty(span.ActualText) && letters.Count > 0 && !span.ActualText.Trim().Contains(' ')
+                && letters.All(l => Math.Abs(l.StartBaseLine.Y - letters[0].StartBaseLine.Y) < 0.5))
+            {
+                var (first, last) = (letters[0], letters[^1]);
+                foreach (var l in letters)
+                    real[l] = null;
+                real[first] = new Letter(span.ActualText.Trim('\uFEFF'), first.GlyphRectangle, first.GlyphRectangleLoose, first.StartBaseLine, last.EndBaseLine, letters.Sum(l => l.Width), first.FontSize,
+                    first.FontDetails, first.RenderingMode, first.StrokeColor, first.FillColor, first.PointSize, first.TextSequence);
+                return;
+            }
+            if (depth < 64)
+                foreach (var child in span.Children)
+                    Visit(child, depth + 1);
+        }
+        foreach (var span in page.GetMarkedContents())
+            Visit(span, 0);
+        // A shape the file gives no text for comes out as a control character.
+        return page.Letters.Select(l => real.TryGetValue(l, out var fixedLetter) ? fixedLetter : l)
+            .Where(l => l is not null && !(l.Value.Length > 0 && l.Value.All(char.IsControl))).ToList()!;
+    }
+
     /// <summary>The size most of the text is set in, from a few sample pages.</summary>
     internal static double BodySize(IEnumerable<Page> pages)
     {
         var sizes = new Dictionary<int, long>();
-        foreach (var s in pages.SelectMany(p => p.Letters).Select(l => l.PointSize).Where(s => s > 0))
+        foreach (var s in pages.SelectMany(Letters).Select(l => l.PointSize).Where(s => s > 0))
         {
             var bucket = (int)Math.Round(s * 2);
             sizes[bucket] = sizes.GetValueOrDefault(bucket) + 1;
@@ -57,7 +89,7 @@ public static class PdfReader
 
     private static (List<TextBlock> Blocks, List<(double Top, ImageBlock Image)> Images) ReadPage(Page page)
     {
-        var words = NearestNeighbourWordExtractor.Instance.GetWords(page.Letters).ToList();
+        var words = NearestNeighbourWordExtractor.Instance.GetWords(Letters(page)).ToList();
         var blocks = new List<TextBlock>();
         if (words.Count > 0)
             blocks.AddRange(UnsupervisedReadingOrderDetector.Instance.Get(DocstrumBoundingBoxes.Instance.GetBlocks(words)));
@@ -72,7 +104,13 @@ public static class PdfReader
                     continue;
                 byte[]? data = null;
                 if (img.TryGetPng(out var png))
+                {
+                    // A picture of one flat colour is the shadow or shade of something, cut out by a mask that is not
+                    // read here. It packs down to almost nothing.
+                    if (png.Length * 8.0 / Math.Max(1, (double)img.WidthInSamples * img.HeightInSamples) < 0.05)
+                        continue;
                     data = png;
+                }
                 else if (img.RawBytes.Length > 2 && img.RawBytes[0] == 0xFF && img.RawBytes[1] == 0xD8)
                     data = img.RawBytes.ToArray();
                 var mime = OdtReader.DetectImageMime(data);

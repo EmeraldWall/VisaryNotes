@@ -165,8 +165,7 @@ public sealed class LibraryRepository
                 Kind = kind,
                 InLibrary = addToLibrary,
                 Source = source,
-                // A PDF opens on its real pages, which show at once; other formats open reflowed.
-                ViewMode = (int)(kind is DocumentKind.Pdf ? ViewMode.Original : ViewMode.Reading)
+                ViewMode = (int)LoadedDocument.FirstView(kind)
             };
             await _db.InsertAsync(entry).ConfigureAwait(false);
         }
