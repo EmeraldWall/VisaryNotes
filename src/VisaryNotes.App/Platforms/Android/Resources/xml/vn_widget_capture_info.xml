@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/vn_widget_capture_desc"
     android:initialLayout="@layout/vn_widget_capture"
+    android:previewLayout="@layout/vn_widget_capture"
     android:minWidth="250dp"
     android:minHeight="40dp"
     android:minResizeWidth="180dp"

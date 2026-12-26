@@ -2,6 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/vn_widget_reading_desc"
     android:initialLayout="@layout/vn_widget_reading"
+    android:previewLayout="@layout/vn_widget_reading"
     android:minWidth="180dp"
     android:minHeight="110dp"
     android:resizeMode="horizontal|vertical"

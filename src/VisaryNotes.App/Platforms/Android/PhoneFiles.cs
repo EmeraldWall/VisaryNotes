@@ -33,6 +33,25 @@ public static class PhoneFiles
         return uris.Select(u => Describe(u, null, null)).ToList();
     }
 
+    /// <summary>
+    /// Offers a file to other apps under the given name. VisaryNotes accepts shared files too, so it leaves itself out
+    /// of the list.
+    /// </summary>
+    public static void Send(string path, string name)
+    {
+        var context = Platform.AppContext;
+        var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(context, context.PackageName + ".fileProvider", new Java.IO.File(path))!;
+        var type = global::Android.Webkit.MimeTypeMap.Singleton!.GetMimeTypeFromExtension(Path.GetExtension(path).TrimStart('.').ToLowerInvariant());
+        var send = new Intent(Intent.ActionSend).SetType(type ?? MainActivity.Unknown)!.PutExtra(Intent.ExtraStream, uri)!.PutExtra(Intent.ExtraTitle, name)!;
+        send.ClipData = ClipData.NewRawUri(name, uri);
+        send.AddFlags(ActivityFlags.GrantReadUriPermission);
+        var choose = Intent.CreateChooser(send, name)!;
+        choose.PutExtra(Intent.ExtraExcludeComponents, new global::Android.OS.IParcelable[] { new ComponentName(context, Java.Lang.Class.FromType(typeof(MainActivity))) });
+        choose.AddFlags(ActivityFlags.GrantReadUriPermission);
+        if (Platform.CurrentActivity is { } activity)
+            activity.StartActivity(choose);
+    }
+
     public static List<Uri> InClip(Intent? intent)
     {
         var list = new List<Uri>();

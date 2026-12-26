@@ -191,6 +191,9 @@ public partial class LibraryPage : ContentPage
             ContinueBar.WidthRequest = Math.Max(4, (Width - 96) * cont.Progress);
             ContinueRow.SetDynamicResource(BackgroundColorProperty, "Fill");
         }
+#if ANDROID
+        Platforms.Android.Widgets.WidgetActions.PublishReading(cont?.DisplayName, cont?.Progress ?? 0);
+#endif
 
         var trash = _filter == LibraryFilter.Trash;
         var tasks = _filter == LibraryFilter.Tasks;
@@ -340,7 +343,7 @@ public partial class LibraryPage : ContentPage
     private async Task ShareAsync(LibraryItem item)
     {
         if (await _repo.GetDocumentAsync(item.Id) is { } doc && File.Exists(doc.Uri))
-            await Share.Default.RequestAsync(new ShareFileRequest(doc.DisplayName, new ShareFile(doc.Uri)));
+            await DocumentService.ShareAsync(doc);
     }
 
     /// <summary>

@@ -702,7 +702,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     }
 
     private Task ShareAsync() =>
-        _opened is null ? Task.CompletedTask : Share.Default.RequestAsync(new ShareFileRequest(_opened.Entry.DisplayName, new ShareFile(_opened.Entry.Uri)));
+        _opened is null ? Task.CompletedTask : DocumentService.ShareAsync(_opened.Entry);
 
     // Find
 

@@ -255,6 +255,34 @@ public sealed class DocumentService
         return safe.Length > 0 ? safe : fallback;
     }
 
+    /// <summary>
+    /// Shares a copy that carries the name people see; the Library's own files have longer names. Copies stay for a day,
+    /// as the app that gets one may read it later.
+    /// </summary>
+    public static async Task ShareAsync(string name, Func<Stream, Task> write)
+    {
+        var folder = Path.Combine(FileSystem.CacheDirectory, "shared");
+        var path = Path.Combine(folder, Guid.NewGuid().ToString("N"), Shorten(SafeFileName(name, T("Document"))));
+        await Task.Run(async () =>
+        {
+            Directory.CreateDirectory(folder);
+            foreach (var old in new DirectoryInfo(folder).GetDirectories().Where(d => d.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)))
+                old.Delete(true);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await using var copy = File.Create(path);
+            await write(copy);
+        });
+#if ANDROID
+        Platforms.Android.PhoneFiles.Send(path, name);
+#endif
+    }
+
+    public static Task ShareAsync(DocumentEntry doc) => ShareAsync(DocumentLoader.WithExtension(doc.DisplayName, doc.Kind), async copy =>
+    {
+        await using var file = File.OpenRead(doc.Uri);
+        await file.CopyToAsync(copy);
+    });
+
     // Backup
 
     /// <summary>Writes the whole Library to a file the user chooses. False when they cancelled.</summary>
