@@ -23,7 +23,10 @@ public static class ReadLimits
     }
 }
 
-public sealed class DocumentReadException : Exception
+/// <summary>The file is fine but of a kind the app does not read, such as a video or an app.</summary>
+public sealed class UnsupportedDocumentException() : DocumentReadException("VisaryNotes cannot open this kind of file. It opens Word, Excel, PowerPoint, PDF, OpenDocument, RTF, CSV, Markdown and text files.");
+
+public class DocumentReadException : Exception
 {
     public DocumentReadException(string message, Exception? inner = null) : base(message, inner) { }
 }

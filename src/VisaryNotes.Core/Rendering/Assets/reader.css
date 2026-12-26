@@ -65,3 +65,47 @@ a{color:var(--accentText)}
 .mark-boxes{position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply}
 .mark-boxes div{position:absolute;background:var(--hl)}
 #vn-find-now div{background:var(--accent);opacity:.45}
+/* Slides */
+.slide{overflow:hidden;font-family:sans-serif;color:#000;border:0;box-shadow:0 0 0 1px var(--line)}
+.slide .flow-body,.slide-back{position:absolute;inset:0}
+.slide .sh{position:absolute}
+.slide .sh>svg,.slide .box,.slide .pic{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+.slide .sh>svg{overflow:visible}
+.slide .round{border-radius:50%}
+.slide .soft{border-radius:12pt}
+.slide img{max-width:none}
+.slide .tx{position:absolute;inset:0;display:flex;flex-direction:column;overflow-wrap:break-word}
+.slide .p{white-space:pre-wrap}
+.slide .bu{display:inline-block;text-indent:0}
+.slide a{color:inherit}
+.slide table{position:absolute;inset:0;width:100%;border-collapse:collapse;table-layout:fixed}
+.slide td,.slide th{border:.75pt solid rgba(127,127,127,.6);padding:3pt 6pt;text-align:left;font-weight:inherit;line-height:1.2}
+.slide td[style],.slide th[style]{border-color:#fff}
+.slide .missing{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12pt;text-align:center;font-size:16pt;background:rgba(127,127,127,.14);border:1pt dashed rgba(127,127,127,.7);color:#444}
+/* Workbooks */
+.book{font-family:'Figtree',sans-serif;font-size:calc(var(--read-size) * .88);line-height:1.4;min-width:100%;width:max-content}
+.tabs{position:sticky;left:0;top:var(--vn-top);z-index:5;display:flex;gap:4px;width:100vw;overflow-x:auto;padding:8px 12px;background:var(--paper);border-bottom:1px solid var(--line);scrollbar-width:none}
+.tabs button{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:2px;background:var(--paper);color:var(--ink);font:600 14px 'Figtree',sans-serif}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.grid table{table-layout:fixed;border-collapse:separate;border-spacing:0}
+.grid td,.grid th{padding:8px 10px;border:solid var(--line);border-width:0 1px 1px 0;text-align:left;vertical-align:top;overflow-wrap:break-word;background-clip:padding-box;font-weight:500}
+.grid .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.grid .b,.grid th{font-weight:700}
+.above{margin:0;padding:10px 12px 0;position:sticky;left:0;width:100vw;font-weight:600}
+.above+table{margin-top:10px}
+.grid thead th{position:sticky;top:calc(var(--vn-top) + var(--tabs, 0px));z-index:3;background:var(--desk);border-bottom:2px solid var(--ink)}
+.grid td:first-child:not([style]),.grid thead th:first-child:not([style]){background:var(--paper)}
+.grid thead th:first-child:not([style]){background:var(--desk)}
+.grid .pin td:first-child:not([colspan]),.grid .pin th:first-child:not([colspan]){position:sticky;left:0;z-index:2}
+.grid .pin thead th:first-child:not([colspan]){z-index:4}
+.grid tr.now td{box-shadow:inset 0 -2px 0 var(--accent),inset 0 2px 0 var(--accent)}
+.book.cards{width:auto;max-width:640px;margin:0 auto;font-size:var(--read-size)}
+.card{margin:0 16px;padding:16px 0 4px;border-bottom:1px solid var(--line)}
+.card h3{margin:0 0 4px;font-size:1.1em;line-height:1.3;overflow-wrap:anywhere}
+.card p{margin:0 0 12px;font-weight:600}
+.cards .pairs{margin:0}
+.cards .pairs div{display:flex;justify-content:space-between;gap:16px;padding:6px 0}
+.cards .pairs dt{color:var(--soft);flex:0 1 45%}
+.cards .pairs dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.cards .pairs dd[style]{padding:0 6px;border-radius:2px}
+.book .notice{width:calc(100vw - 32px);position:sticky;left:16px}

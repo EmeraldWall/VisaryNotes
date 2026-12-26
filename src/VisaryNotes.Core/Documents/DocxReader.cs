@@ -17,131 +17,43 @@ public sealed class DocxReader
     private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
     private static readonly XNamespace V = "urn:schemas-microsoft-com:vml";
-    private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/package/2006/relationships";
-    private static readonly XNamespace Dc = "http://purl.org/dc/elements/1.1/";
 
     private sealed record StyleDef(string Id, string Name, string? BasedOn, XElement? RunProps, XElement? ParaProps);
 
-    private sealed record Relationship(string Target, bool External);
-
-    private readonly ZipArchive _zip;
+    private readonly OfficePackage _package;
     private readonly Dictionary<string, StyleDef> _styles = new();
-    private readonly Dictionary<string, Relationship> _rels = new();
+    private Dictionary<string, OfficePackage.Relationship> _rels = new();
     private readonly Dictionary<string, Dictionary<int, bool>> _numbering = new();
     private XElement? _defaultRunProps;
     private XElement? _defaultParaProps;
     private int _footnote;
     private readonly Document _doc = new() { Format = DocumentFormat.Docx };
 
-    private DocxReader(ZipArchive zip) => _zip = zip;
+    private DocxReader(OfficePackage package) => _package = package;
 
     public static Document Read(Stream stream, string fileName)
     {
-        var bytes = ReadLimits.ReadAll(stream);
-        if (bytes.Length < 4 || bytes[0] != 'P' || bytes[1] != 'K')
-            throw new DocumentReadException("This file is not a Word .docx package. It may be an older .doc file renamed.");
-        using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
-        CheckPackage(zip);
-        var doc = new DocxReader(zip).Build();
+        using var package = new OfficePackage(ReadLimits.ReadAll(stream), "Word .docx");
+        var doc = new DocxReader(package).Build();
         if (string.IsNullOrWhiteSpace(doc.Title))
             doc.Title = Path.GetFileNameWithoutExtension(fileName);
         return doc;
     }
 
-    private static void CheckPackage(ZipArchive zip)
-    {
-        if (zip.Entries.Count > ReadLimits.MaxZipEntries)
-            throw new DocumentReadException("The Word package has too many entries.");
-        long total = 0;
-        foreach (var e in zip.Entries)
-        {
-            if (e.FullName.Contains("..") || e.FullName.StartsWith('/'))
-                throw new DocumentReadException("The Word package contains an unsafe path.");
-            total += e.Length;
-            if (total > ReadLimits.MaxUncompressedBytes)
-                throw new DocumentReadException("The Word package expands to more than the allowed size.");
-        }
-    }
-
-    private XDocument? Xml(string path)
-    {
-        var e = _zip.GetEntry(path);
-        if (e is null)
-            return null;
-        using var s = e.Open();
-        using var reader = XmlReader.Create(s, OdtReader.SafeXml());
-        return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
-    }
-
-    private byte[]? Bytes(string path)
-    {
-        var e = _zip.GetEntry(path);
-        if (e is null || e.Length > ReadLimits.MaxFileBytes)
-            return null;
-        using var s = e.Open();
-        using var ms = new MemoryStream();
-        s.CopyTo(ms);
-        return ms.ToArray();
-    }
-
     private Document Build()
     {
-        var mainPath = FindMainPart();
-        var main = Xml(mainPath)?.Root ?? throw new DocumentReadException("This file has no document body, so it is not a valid .docx.");
-        var dir = mainPath.Contains('/') ? mainPath[..(mainPath.LastIndexOf('/') + 1)] : "";
-        var relsPath = $"{dir}_rels/{mainPath[dir.Length..]}.rels";
-
-        foreach (var r in Xml(relsPath)?.Root?.Elements(Rel + "Relationship") ?? [])
-        {
-            var id = (string?)r.Attribute("Id");
-            var target = (string?)r.Attribute("Target");
-            if (id is null || target is null)
-                continue;
-            var external = (string?)r.Attribute("TargetMode") == "External";
-            _rels[id] = new Relationship(external ? target : ResolvePath(dir, target), external);
-        }
-
-        ReadStyles(Xml(dir + "styles.xml")?.Root);
-        ReadNumbering(Xml(dir + "numbering.xml")?.Root);
-
-        var core = Xml("docProps/core.xml")?.Root;
-        _doc.Title = core?.Element(Dc + "title")?.Value.Trim() ?? "";
-        var creator = core?.Element(Dc + "creator")?.Value.Trim();
-        _doc.Author = string.IsNullOrEmpty(creator) ? null : creator;
+        var mainPath = _package.MainPart("word/document.xml");
+        var main = _package.Xml(mainPath) ?? throw new DocumentReadException("This file has no document body, so it is not a valid .docx.");
+        var dir = OfficePackage.Folder(mainPath);
+        _rels = _package.Relationships(mainPath);
+        ReadStyles(_package.Xml(dir + "styles.xml"));
+        ReadNumbering(_package.Xml(dir + "numbering.xml"));
+        (_doc.Title, _doc.Author) = _package.Properties();
 
         var body = main.Element(W + "body") ?? throw new DocumentReadException("This document has no body.");
         ReadBlocks(body, _doc.Blocks, 0);
         ReadSection(body.Element(W + "sectPr") ?? body.Descendants(W + "sectPr").LastOrDefault());
         return _doc;
-    }
-
-    /// <summary>The main part is named in the package relationships, usually word/document.xml.</summary>
-    private string FindMainPart()
-    {
-        var target = Xml("_rels/.rels")?.Root?.Elements(Rel + "Relationship")
-            .FirstOrDefault(r => ((string?)r.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true)
-            ?.Attribute("Target")?.Value;
-        return target is null ? "word/document.xml" : ResolvePath("", target);
-    }
-
-    private static string ResolvePath(string dir, string target)
-    {
-        if (target.StartsWith('/'))
-            return target.TrimStart('/');
-        var parts = new List<string>(dir.Split('/', StringSplitOptions.RemoveEmptyEntries));
-        foreach (var p in target.Split('/'))
-        {
-            if (p == "..")
-            {
-                if (parts.Count > 0)
-                    parts.RemoveAt(parts.Count - 1);
-            }
-            else if (p != "." && p.Length > 0)
-            {
-                parts.Add(p);
-            }
-        }
-        return string.Join('/', parts);
     }
 
     private void ReadStyles(XElement? root)
@@ -210,7 +122,7 @@ public sealed class DocxReader
         var id = (string?)pick?.Attribute(R + "id");
         if (id is null || !_rels.TryGetValue(id, out var rel) || rel.External)
             return null;
-        var root = Xml(rel.Target)?.Root;
+        var root = _package.Xml(rel.Target);
         if (root is null)
             return null;
         var text = string.Join(" ", root.Descendants(W + "p").Select(p => string.Concat(p.Descendants(W + "t").Select(t => t.Value)).Trim()).Where(t => t.Length > 0));
@@ -462,7 +374,7 @@ public sealed class DocxReader
     {
         if (relId is null || !_rels.TryGetValue(relId, out var rel) || rel.External)
             return;
-        var data = Bytes(rel.Target);
+        var data = _package.Bytes(rel.Target);
         var mime = OdtReader.DetectImageMime(data);
         if (data is null || mime is null)
         {

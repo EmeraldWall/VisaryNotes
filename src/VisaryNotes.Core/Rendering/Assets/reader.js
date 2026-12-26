@@ -218,7 +218,7 @@
     });
   }
   document.addEventListener('click', function (e) {
-    if (e.defaultPrevented || e.target.closest('a,input,button,[data-row]')) return;
+    if (e.defaultPrevented || e.target.closest('a,input,button')) return;
     if (window.getSelection().toString()) return;
     var id = markAt(e.clientX, e.clientY);
     if (id !== null) send('mark', { i: id });
@@ -226,7 +226,8 @@
   });
 
   // Paged documents (PDF): the app prepares only the pages near the reader. The page says which it needs.
-  var pages = config.paged ? Array.prototype.slice.call(document.querySelectorAll('[data-page]')) : [];
+  var isBook = config.paged === 'sheet';
+  var pages = config.paged && !isBook ? Array.prototype.slice.call(document.querySelectorAll('[data-page]')) : [];
   var near = '', KEEP = 4;
   function pageAt(y) {
     var lo = 0, hi = pages.length - 1;
@@ -243,8 +244,11 @@
       // Drawn pages are large. Those far away are let go, which keeps memory level in a file of any length.
       pages.forEach(function (p, i) {
         if (i >= from - KEEP && i <= to + KEEP) return;
-        var img = p.querySelector('img[src]');
-        if (img) { img.removeAttribute('src'); p.querySelector('.pdf-text').textContent = ''; p.removeAttribute('data-ready'); }
+        if (!p.hasAttribute('data-ready')) return;
+        var img = p.querySelector(':scope > img'), layer = p.querySelector('.pdf-text') || p.querySelector('.flow-body');
+        if (img) img.removeAttribute('src');
+        layer.textContent = '';
+        p.removeAttribute('data-ready');
       });
     }
     send('pages', { from: from + 1, to: to + 1 });
@@ -298,6 +302,7 @@
   window.vnGoPage = function (n, part) {
     var page = pageElement(n);
     if (!page) return;
+    if (isBook) { showSheet(n); return; }
     goal = page.hasAttribute('data-ready') ? null : { page: n, part: part || 0 };
     scrollToPage(n, part || 0);
     askPages();
@@ -317,7 +322,7 @@
           var a = toNode(index, i, false), b = toNode(index, i + needle.length, true), r = document.createRange();
           r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset);
           all.push(r);
-          if (n === find.page && k === find.at) now.push(r);
+          if (isBook ? n === find.page && !now.length && a.node.parentNode.closest('[data-row="' + find.at + '"]') : n === find.page && k === find.at) now.push(r);
           k++;
         }
       });
@@ -332,12 +337,105 @@
     }
     return all.length;
   }
-  // page 0 and at n: the nth match of a document without pages. Returns the number of matches at hand.
+  // page 0 and at n: the nth match of a document without pages. In a workbook, page is the sheet and at the row.
+  // Returns the number of matches at hand.
   window.vnFind = function (query, page, at) {
     find = query ? { query: query, page: page, at: at, scroll: true } : null;
-    if (find && page && config.paged && !pageElement(page).hasAttribute('data-ready')) window.vnGoPage(page);
+    if (find && isBook) goRow(page, at);
+    else if (find && page && config.paged && !pageElement(page).hasAttribute('data-ready')) window.vnGoPage(page);
     return paintFind();
   };
+
+  // Workbooks: one sheet shows at a time, holding a run of its rows. More are asked for as the reader nears an end.
+  var active = null, waiting = false, CHUNK = 80;
+  function sheetState(el) {
+    if (!el.vn) el.vn = { first: +el.getAttribute('data-first'), count: +el.getAttribute('data-rows'), from: -1, to: -1, scroll: [0, 0] };
+    return el.vn;
+  }
+  function showSheet(n) {
+    var el = pageElement(n);
+    if (!el || el === active) return;
+    if (active) { sheetState(active).scroll = [window.scrollX, window.scrollY]; active.hidden = true; }
+    active = el;
+    el.hidden = false;
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function (b) {
+      var on = +b.getAttribute('data-tab') === n;
+      b.setAttribute('aria-selected', on);
+      if (on) b.parentNode.scrollLeft = b.offsetLeft - (b.parentNode.clientWidth - b.offsetWidth) / 2;
+    });
+    var s = sheetState(el);
+    waiting = false;
+    if (s.from < 0) loadRows(s.first, s.first + CHUNK);
+    window.scrollTo(s.scroll[0], s.scroll[1]);
+    pinFirst(el);
+  }
+  // The first column stays in sight when it leaves room for the rest.
+  function pinFirst(el) {
+    var table = el.querySelector('table'), col = table && table.querySelector('col');
+    if (table) table.classList.toggle('pin', parseFloat(col.style.width) <= document.documentElement.clientWidth * 0.42 && table.querySelectorAll('col').length > 2);
+  }
+  function loadRows(from, to) {
+    var s = sheetState(active);
+    from = Math.max(s.first, from); to = Math.min(s.count, to);
+    if (waiting || from >= to) return;
+    waiting = true;
+    send('rows', { s: +active.getAttribute('data-page'), from: from, to: to });
+  }
+  function moreRows() {
+    if (!active || waiting) return;
+    var s = sheetState(active), body = active.querySelector('.rows');
+    if (!body || s.to < 0) return;
+    var box = body.getBoundingClientRect();
+    if (s.to < s.count && box.bottom < window.innerHeight * 2.5) loadRows(s.to, s.to + CHUNK);
+    else if (s.from > s.first && box.top > -window.innerHeight) loadRows(s.from - CHUNK, s.from);
+  }
+  window.vnRows = function (n, from, to, html) {
+    waiting = false;
+    var el = pageElement(n), s = sheetState(el), body = el.querySelector('.rows');
+    if (!body) return;
+    if (s.to >= 0 && from === s.to) { body.insertAdjacentHTML('beforeend', html); s.to = to; }
+    else if (s.to >= 0 && to === s.from) {
+      var height = body.offsetHeight;
+      body.insertAdjacentHTML('afterbegin', html);
+      s.from = from;
+      if (el === active) window.scrollBy(0, body.offsetHeight - height);
+    } else { body.innerHTML = html; s.from = from; s.to = to; }
+    el.setAttribute('data-ready', '');
+    if (el === active) {
+      if (s.goal !== undefined) { var g = s.goal; s.goal = undefined; goRow(n, g); }
+      moreRows();
+    }
+    repaintSoon();
+  };
+  function goRow(n, row) {
+    showSheet(n);
+    var s = sheetState(active), at = active.querySelector('[data-row="' + row + '"]');
+    if (!at) {
+      if (row < s.first || row >= s.count) return;
+      s.goal = row;
+      waiting = false;
+      loadRows(row - 20, row + CHUNK);
+      return;
+    }
+    var box = at.getBoundingClientRect();
+    if (box.top < topInset() + 100 || box.bottom > window.innerHeight * 0.7) window.scrollTo(window.scrollX, box.top + window.scrollY - topInset() - window.innerHeight * 0.25);
+    if (find) find.scroll = true;
+  }
+  if (isBook) {
+    document.addEventListener('click', function (e) {
+      var tab = e.target.closest('.tabs button');
+      if (tab) { e.preventDefault(); showSheet(+tab.getAttribute('data-tab')); return; }
+      var row = e.target.closest('.grid [data-row]');
+      if (row && !window.getSelection().toString()) {
+        e.preventDefault();
+        var id = markAt(e.clientX, e.clientY);
+        if (id !== null) send('mark', { i: id });
+        else send('row', { s: +active.getAttribute('data-page'), r: +row.getAttribute('data-row') });
+      }
+    }, true);
+    var tabs = document.querySelector('.tabs');
+    if (tabs) document.documentElement.style.setProperty('--tabs', tabs.offsetHeight + 'px');
+  }
 
   // Scales the pages to the screen width. The WebView can report a width of 0 before its first layout, so fitting
   // waits for a real width. Page width comes from the document, not the DOM.
@@ -377,12 +475,25 @@
   // does not move as pages are filled in.
   function position() {
     var max = document.documentElement.scrollHeight - window.innerHeight;
+    if (isBook) {
+      if (!active) return 0;
+      var s = sheetState(active), y0 = topInset() + 60, rows = active.querySelectorAll('.rows > [data-row]'), lo = 0, hi = rows.length - 1;
+      while (lo < hi) { var mid = (lo + hi) >> 1; if (rows[mid].getBoundingClientRect().bottom > y0) hi = mid; else lo = mid + 1; }
+      var seen = s.to >= s.count && window.scrollY >= max - 2 ? 1 : rows.length ? (+rows[lo].getAttribute('data-row') - s.first) / Math.max(1, s.count - s.first) : 0;
+      return (+active.getAttribute('data-page') - 1 + Math.min(seen, 1)) / document.querySelectorAll('.sheet').length;
+    }
     if (max <= 0 || window.scrollY >= max - 2) return 1;
     if (!pages.length) return window.scrollY / max;
     var y = topInset() + 8, i = pageAt(y), box = pages[i].getBoundingClientRect();
     return Math.min(1, (i + Math.max(0, Math.min(1, (y - box.top) / Math.max(1, box.height)))) / pages.length);
   }
   window.vnScrollTo = function (f) {
+    if (isBook) {
+      var total = document.querySelectorAll('.sheet').length, place = Math.min(total - 0.0001, Math.max(0, f) * total), n = Math.floor(place);
+      showSheet(n + 1);
+      if (active && place - n > 0.002) { var st = sheetState(active); goRow(n + 1, st.first + Math.round((place - n) * (st.count - st.first))); }
+      return;
+    }
     if (!pages.length) { window.scrollTo(0, f * (document.documentElement.scrollHeight - window.innerHeight)); return; }
     if (f <= 0) { askPages(); return; }
     var at = Math.min(pages.length - 0.001, f * pages.length), page = Math.floor(at);
@@ -390,7 +501,7 @@
   };
   var idle, busy;
   window.addEventListener('scroll', function () {
-    if (!busy) busy = setTimeout(function () { busy = 0; askPages(); }, 80);
+    if (!busy) busy = setTimeout(function () { busy = 0; askPages(); moreRows(); }, 80);
     clearTimeout(idle);
     idle = setTimeout(function () {
       var f = position();
@@ -400,6 +511,7 @@
   window.addEventListener('resize', function () { fit(); near = ''; askPages(); });
   window.addEventListener('load', fit);
   fit();
+  if (isBook) showSheet(1);
   paintMarks();
   // Tell the app the page is ready, independent of the WebView's own load events.
   window.addEventListener('load', function () { setTimeout(function () { send('ready'); askPages(); }, 0); });

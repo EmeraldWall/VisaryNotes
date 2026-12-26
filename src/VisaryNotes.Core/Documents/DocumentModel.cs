@@ -11,6 +11,12 @@ public sealed class Document
     public PageSetup Page { get; set; } = PageSetup.A4;
     public List<Block> Blocks { get; } = new();
 
+    /// <summary>The sheets of a workbook. A workbook has no blocks.</summary>
+    public List<Sheet> Sheets { get; } = new();
+
+    /// <summary>The slides of a presentation. A presentation has no blocks.</summary>
+    public List<Slide> Slides { get; } = new();
+
     /// <summary>Notes produced while reading, such as substituted fonts or skipped objects.</summary>
     public List<string> Warnings { get; } = new();
 
@@ -23,6 +29,10 @@ public sealed class Document
         var sb = new System.Text.StringBuilder();
         foreach (var b in Blocks)
             b.AppendPlainText(sb);
+        foreach (var s in Sheets)
+            s.AppendPlainText(sb);
+        foreach (var s in Slides)
+            s.AppendPlainText(sb);
         return sb.ToString().Trim();
     }
 }
@@ -35,7 +45,9 @@ public enum DocumentFormat
     Odt,
     Docx,
     Doc,
-    Pdf
+    Pdf,
+    Sheet,
+    Slides
 }
 
 /// <summary>Page size and margins in millimetres.</summary>
@@ -146,6 +158,8 @@ public sealed class TableCell
     public int ColumnSpan { get; set; } = 1;
     public int RowSpan { get; set; } = 1;
     public bool IsHeader { get; set; }
+    /// <summary>A CSS colour behind the cell, in a table on a slide.</summary>
+    public string? Fill { get; set; }
 }
 
 public sealed class ImageBlock : Block

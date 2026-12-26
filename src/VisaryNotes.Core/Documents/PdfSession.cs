@@ -120,7 +120,17 @@ public sealed class PdfSession : IDisposable
                 return [];
             _bodySize ??= PdfReader.BodySize(Sample().Select(TryPage).OfType<Page>());
             var doc = new Document { Format = DocumentFormat.Pdf };
-            PdfReader.Reflow(doc, p, _bodySize.Value);
+            try
+            {
+                PdfReader.Reflow(doc, p, _bodySize.Value);
+            }
+            catch (Exception)
+            {
+                // The layout of a few odd pages cannot be worked out. Their lines are then shown as they come.
+                doc.Blocks.Clear();
+                foreach (var line in PageText(page).Split('\n').Where(l => l.Length > 0))
+                    doc.Blocks.Add(new Paragraph { Runs = { new Run(line, TextStyle.Plain) } });
+            }
             return doc.Blocks;
         }
     }
@@ -203,7 +213,7 @@ public sealed class PdfSession : IDisposable
             }
         }
 
-        foreach (var letter in page.Letters)
+        foreach (var letter in PdfReader.Letters(page))
         {
             var box = letter.BoundingBox;
             var letterSize = letter.PointSize > 0 ? letter.PointSize : Math.Max(1, box.Height);
