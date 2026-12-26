@@ -46,6 +46,9 @@ public partial class EditorPage : ContentPage, IQueryAttributable
 
     private bool _openedToRead;
 
+    /// <summary>What a new checklist starts with. Left as it is, there is nothing to save.</summary>
+    private string? _template;
+
     public async void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         // Shell applies the same query again when the user comes back from another page.
@@ -56,7 +59,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         else if (query.TryGetValue("text", out var shared) && shared is string sharedText)
             _note = new Note { Body = sharedText };
         else if (query.TryGetValue("template", out var t) && t?.ToString() == "checklist")
-            _note = new Note { Body = $"# {T("Checklist")}\n\n- [ ] " };
+            _note = new Note { Body = _template = $"# {T("Checklist")}\n\n- [ ] " };
         else
             _note = new Note { Body = "# " };
 
@@ -272,7 +275,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
                 SaveState.Text = Status(T("Saved"));
                 return;
             }
-            if (_note.Id == 0 && string.IsNullOrWhiteSpace(body.Trim('#', ' ', '\n')))
+            if (_note.Id == 0 && (body == _template || string.IsNullOrWhiteSpace(body.Trim('#', ' ', '\n'))))
                 return;
             var before = _note.Body;
             _note.Body = body;
