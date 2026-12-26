@@ -46,7 +46,9 @@ public sealed class AboutPage : ContentPage, IQueryAttributable
         {
             markdown = await ReadAsync($"privacy.{L.Language}.md");
         }
-        var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(markdown), ViewMode.Reading, new ReaderSettings(_themes.Current, _settings.ReadingFontSize));
+        // Licence texts are written in fixed lines, but they are for reading, so they wrap.
+        var body = MarkdownRenderer.ToHtml(markdown).Replace("<pre>", "<pre style=\"white-space:pre-wrap\">");
+        var html = HtmlRenderer.Page(body, ViewMode.Reading, new ReaderSettings(_themes.Current, _settings.ReadingFontSize));
         _web.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
     }
 

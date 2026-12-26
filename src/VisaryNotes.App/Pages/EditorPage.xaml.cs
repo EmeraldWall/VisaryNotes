@@ -376,9 +376,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         async Task Send(string extension, Func<byte[]> make)
         {
             var name = DocumentService.SafeFileName(title, "Note");
-            var path = Path.Combine(FileSystem.CacheDirectory, (name.Length > 60 ? name[..60].TrimEnd() : name) + extension);
-            await File.WriteAllBytesAsync(path, await Task.Run(make));
-            await Share.Default.RequestAsync(new ShareFileRequest(title, new ShareFile(path)));
+            await DocumentService.ShareAsync((name.Length > 60 ? name[..60].TrimEnd() : name) + extension, async copy => await copy.WriteAsync(make()));
         }
     }
 
