@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using VisaryNotes.Core.Documents;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Data;
 
@@ -97,23 +98,23 @@ public static partial class Backup
         }
         catch (InvalidDataException ex)
         {
-            throw new DocumentReadException("This is not a VisaryNotes backup.", ex);
+            throw new DocumentReadException(T("This is not a VisaryNotes backup."), ex);
         }
         using var _ = zip;
         Contents contents;
         try
         {
-            await using var index = (zip.GetEntry(Index) ?? throw new DocumentReadException("This is not a VisaryNotes backup.")).Open();
+            await using var index = (zip.GetEntry(Index) ?? throw new DocumentReadException(T("This is not a VisaryNotes backup."))).Open();
             contents = await JsonSerializer.DeserializeAsync<Contents>(index, Json, cancel).ConfigureAwait(false) ?? new Contents();
         }
         catch (JsonException ex)
         {
-            throw new DocumentReadException("This backup is damaged and could not be read.", ex);
+            throw new DocumentReadException(T("This backup is damaged and could not be read."), ex);
         }
         if (contents.App != "VisaryNotes")
-            throw new DocumentReadException("This is not a VisaryNotes backup.");
+            throw new DocumentReadException(T("This is not a VisaryNotes backup."));
         if (contents.Version > Version)
-            throw new DocumentReadException("This backup was made by a newer version of VisaryNotes. Update the app, then restore it.");
+            throw new DocumentReadException(T("This backup was made by a newer version of VisaryNotes. Update the app, then restore it."));
 
         // Numbers differ from phone to phone, so everything that points at a document, highlight or note is renumbered.
         var docs = new Dictionary<int, int>();

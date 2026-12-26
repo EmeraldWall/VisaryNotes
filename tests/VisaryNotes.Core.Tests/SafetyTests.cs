@@ -237,3 +237,21 @@ public class UpgradeTests
         File.Delete(path);
     }
 }
+
+public class ListTypingTests
+{
+    [Theory]
+    [InlineData("- milk\n", "- milk\n- ")]
+    [InlineData("a\n- [x] milk\n", "a\n- [x] milk\n- [ ] ")]
+    [InlineData("  9. nine\n", "  9. nine\n  10. ")]
+    [InlineData("> said\n", "> said\n> ")]
+    [InlineData("- milk\n- \n", "- milk\n")]
+    public void Enter_carries_a_list_on_or_ends_it(string text, string expected) =>
+        Assert.Equal(expected, ListTyping.AfterNewLine(text, text.Length)!.Value.Apply(text));
+
+    [Theory]
+    [InlineData("plain\n")]
+    [InlineData("-5 degrees\n")]
+    [InlineData("")]
+    public void Other_lines_are_left_alone(string text) => Assert.Null(ListTyping.AfterNewLine(text, text.Length));
+}

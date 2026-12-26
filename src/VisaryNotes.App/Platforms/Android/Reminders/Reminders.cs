@@ -3,6 +3,7 @@ using Android.Content;
 using AndroidX.Core.App;
 using VisaryNotes.App.Platforms.Android.Widgets;
 using VisaryNotes.Core.Data;
+using static VisaryNotes.Core.Localization.L;
 using AndroidApp = Android.App.Application;
 
 namespace VisaryNotes.App.Platforms.Android.Reminders;
@@ -42,13 +43,11 @@ public static class Reminders
 
     public static bool CanBeExact() => CanBeExact((AlarmManager)AndroidApp.Context.GetSystemService(Context.AlarmService)!);
 
-    private static bool CanBeExact(AlarmManager alarms) => !OperatingSystem.IsAndroidVersionAtLeast(31) || alarms.CanScheduleExactAlarms();
+    private static bool CanBeExact(AlarmManager alarms) => alarms.CanScheduleExactAlarms();
 
-    /// <summary>Opens the system page where the user allows exact reminder times (Android 12 and later).</summary>
+    /// <summary>Opens the system page where the user allows exact reminder times.</summary>
     public static void OpenExactAlarmSettings()
     {
-        if (!OperatingSystem.IsAndroidVersionAtLeast(31))
-            return;
         var context = AndroidApp.Context;
         var intent = new Intent(global::Android.Provider.Settings.ActionRequestScheduleExactAlarm, global::Android.Net.Uri.Parse("package:" + context.PackageName));
         intent.AddFlags(ActivityFlags.NewTask);
@@ -95,7 +94,7 @@ public static class Reminders
         var donePending = PendingIntent.GetBroadcast(context, id, done, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent);
         var notification = new NotificationCompat.Builder(context, Channel)
             .SetSmallIcon(Resource.Drawable.vn_notify)!
-            .SetContentTitle(r.Text.Length > 0 ? r.Text : "Task")!
+            .SetContentTitle(r.Text.Length > 0 ? r.Text : T("Task"))!
             .SetContentText(r.NoteTitle)!
             .SetWhen(new DateTimeOffset(DateTime.SpecifyKind(r.At, DateTimeKind.Local)).ToUnixTimeMilliseconds())!
             .SetShowWhen(true)!
@@ -103,7 +102,7 @@ public static class Reminders
             .SetPriority(NotificationCompat.PriorityHigh)!
             .SetAutoCancel(true)!
             .SetContentIntent(WidgetActions.Open(context, $"open_note:{r.NoteId}", id))!
-            .AddAction(0, "Done", donePending)!
+            .AddAction(0, T("Done"), donePending)!
             .Build()!;
         try
         {
@@ -120,9 +119,9 @@ public static class Reminders
         var manager = (NotificationManager)context.GetSystemService(Context.NotificationService)!;
         if (manager.GetNotificationChannel(Channel) is not null)
             return;
-        manager.CreateNotificationChannel(new NotificationChannel(Channel, "Task reminders", NotificationImportance.High)
+        manager.CreateNotificationChannel(new NotificationChannel(Channel, T("Task reminders"), NotificationImportance.High)
         {
-            Description = "Reminders for tasks with a time in your notes"
+            Description = T("Reminders for tasks with a time in your notes")
         });
     }
 

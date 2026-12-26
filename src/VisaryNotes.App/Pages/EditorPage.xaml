@@ -2,13 +2,13 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controls="clr-namespace:VisaryNotes.App.Controls"
-             x:Class="VisaryNotes.App.Pages.EditorPage"
-             Title="Note">
+             xmlns:l="clr-namespace:VisaryNotes.App.Localization"
+             x:Class="VisaryNotes.App.Pages.EditorPage">
 
     <Grid>
         <controls:MarkdownEditor x:Name="Body" AutoSize="Disabled"
-                                 Placeholder="Start with a heading, then write"
-                                 SemanticProperties.Description="Note text in Markdown" />
+                                 Placeholder="{l:T 'Start with a heading, then write'}"
+                                 SemanticProperties.Description="{l:T 'Note text in Markdown'}" />
         <!-- The preview WebView is created on first use: WebViews are slow to create. -->
         <ContentView x:Name="PreviewHost" IsVisible="False" />
 

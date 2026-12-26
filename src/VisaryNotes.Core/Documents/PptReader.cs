@@ -1,5 +1,6 @@
 using System.Text;
 using static VisaryNotes.Core.Documents.LittleEndian;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -16,10 +17,10 @@ public static class PptReader
     public static Document Read(Stream stream, string fileName)
     {
         var file = new CompoundFile(ReadLimits.ReadAll(stream));
-        var data = file.Stream("PowerPoint Document") ?? throw new DocumentReadException("This file has no presentation, so it is not a valid .ppt.");
+        var data = file.Stream("PowerPoint Document") ?? throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var user = file.Stream("Current User") ?? [];
         if (U16(user, 12) != 0 && I32(user, 12) == unchecked((int)0xF3D1C4DF))
-            throw new DocumentReadException("This presentation is password protected.");
+            throw new DocumentReadException(T("This file is password protected. Ask the sender for a copy without a password."));
 
         // The file keeps old versions of what was edited. The last edit says where the current parts are.
         var places = new Dictionary<int, int>();
@@ -42,7 +43,7 @@ public static class PptReader
 
         var doc = new Document { Format = DocumentFormat.Slides, Title = Path.GetFileNameWithoutExtension(fileName), Page = new PageSetup(254, 190.5, 0, 0, 0, 0) };
         if (!places.TryGetValue(documentId, out var root) || U16(data, root + 2) != DocumentRecord)
-            throw new DocumentReadException("This presentation is damaged and could not be read.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var list = Records(data, root + 8, I32(data, root + 4)).FirstOrDefault(r => r.Type == SlideList && r.Instance == 0);
         List<Piece>? outline = null;
         var slidePlace = 0;
@@ -75,7 +76,7 @@ public static class PptReader
         Close();
         if (doc.Slides.FirstOrDefault()?.Title is { Length: > 0 } title)
             doc.Title = title;
-        doc.Warnings.Add("This older PowerPoint format shows its text only");
+        doc.Warnings.Add(T("This older PowerPoint format shows its text only"));
         return doc;
     }
 

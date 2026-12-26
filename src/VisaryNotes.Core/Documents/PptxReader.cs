@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -43,7 +44,7 @@ public sealed class PptxReader
         var main = _package.MainPart("ppt/presentation.xml");
         var root = _package.Xml(main);
         if (root?.Name != P + "presentation")
-            throw new DocumentReadException("This file has no presentation, so it is not a valid .pptx.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var rels = _package.Relationships(main);
         if (root.Element(P + "sldSz") is { } size)
             (_width, _height) = (Math.Max(1, Emu(size, "cx")), Math.Max(1, Emu(size, "cy")));
@@ -277,7 +278,7 @@ public sealed class PptxReader
         if (OdtReader.DetectImageMime(data) is { } mime)
             (shape.Image, shape.ImageMime) = (data, mime);
         else
-            shape.Missing = "Picture in a format that cannot be shown";
+            shape.Missing = T("Picture in a format that cannot be shown");
         if (fill.Element(A + "srcRect") is { } crop)
             shape.Crop = (Emu(crop, "l") / 100000, Emu(crop, "t") / 100000, Emu(crop, "r") / 100000, Emu(crop, "b") / 100000);
         if ((string?)props?.Element(A + "prstGeom")?.Attribute("prst") is "ellipse")
@@ -310,7 +311,7 @@ public sealed class PptxReader
                 return shape;
             shape.Missing = uri.EndsWith("/chart", StringComparison.Ordinal) || uri.Contains("chartex", StringComparison.Ordinal) ? "Chart" : uri.EndsWith("/diagram", StringComparison.Ordinal) ? "Diagram" : "Object";
             if (shape.Missing == "Diagram")
-                shape.Missing = DiagramText(data!, part) is { Length: > 0 } words ? "Diagram: " + words : shape.Missing;
+                shape.Missing = DiagramText(data!, part) is { Length: > 0 } words ? T("Diagram: {0}", words) : shape.Missing;
             return shape;
         }
         var widths = table.Element(A + "tblGrid")?.Elements(A + "gridCol").Select(c => Emu(c, "w")).ToList() ?? [];

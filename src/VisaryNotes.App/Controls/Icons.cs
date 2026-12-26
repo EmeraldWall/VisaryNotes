@@ -18,6 +18,8 @@ public static class Icons
     public const string Edit = "M4 20H8L19 9L15 5L4 16ZM13 7L17 11";
     public const string Check = "M5 12L9 16L19 6";
     public const string More = "M5 12H6M11.5 12H12.5M18 12H19";
+    public const string Undo = "M8 5L4 9L8 13M4 9H14A5.5 5.5 0 0 1 14 20H9";
+    public const string Redo = "M16 5L20 9L16 13M20 9H10A5.5 5.5 0 0 0 10 20H15";
     public const string Up = "M6 15L12 9L18 15";
     public const string Down = "M6 9L12 15L18 9";
     public const string Link = "M9.5 14.5L14.5 9.5M11 7L12.5 5.5A4.25 4.25 0 0 1 18.5 11.5L17 13M13 17L11.5 18.5A4.25 4.25 0 0 1 5.5 12.5L7 11";

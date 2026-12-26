@@ -53,7 +53,7 @@ public static class Notice
             ZIndex = 900,
             Opacity = 0
         };
-        SemanticProperties.SetDescription(bar, action is null ? message : $"{message}. {action} button");
+        SemanticProperties.SetDescription(bar, action is null ? message : $"{message}. {action}");
 
         async Task Hide()
         {
@@ -94,7 +94,8 @@ public static class Notice
         root.Add(bar);
         Shown[page] = bar;
         await bar.FadeToAsync(1, 140);
-        await Task.Delay(5000);
+        // Longer when there is something to press or a sentence to read.
+        await Task.Delay(action is null && message.Length < 40 ? 3000 : 6000);
         await Hide();
     }
 }

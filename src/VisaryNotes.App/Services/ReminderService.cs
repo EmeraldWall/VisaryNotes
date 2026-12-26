@@ -1,3 +1,5 @@
+using static VisaryNotes.Core.Localization.L;
+
 namespace VisaryNotes.App.Services;
 
 /// <summary>Task reminders for pages, without platform code in them.</summary>
@@ -28,7 +30,7 @@ public static class ReminderService
     {
         var choice = await Controls.BottomSheet.PickReminderAsync(page, task, current);
         if (choice?.At is not null && !await EnsureNotificationsAsync())
-            _ = Controls.Notice.ShowAsync(page, "Notifications are off, so the time is saved but no reminder will show", above: noticeAbove);
+            _ = Controls.Notice.ShowAsync(page, T("Notifications are off, so the time is saved but no reminder will show"), above: noticeAbove);
         return choice;
     }
 

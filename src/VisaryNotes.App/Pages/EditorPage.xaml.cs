@@ -1,9 +1,9 @@
-using Microsoft.Maui.Controls.Shapes;
 using VisaryNotes.App.Controls;
 using VisaryNotes.App.Services;
 using VisaryNotes.Core.Data;
 using VisaryNotes.Core.Rendering;
 using VisaryNotes.Core.Theming;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Pages;
 
@@ -16,9 +16,13 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     private readonly LibraryRepository _repo;
     private readonly SettingsService _settings;
     private readonly ThemeService _themes;
+    private readonly SemaphoreSlim _saving = new(1);
     private Note _note = new() { Body = "" };
+    private EditHistory _history = new("");
+    private Pressable _undo = null!, _redo = null!;
     private CancellationTokenSource? _saveDelay;
-    private bool _loading;
+    private Window? _window;
+    private bool _loaded;
     private WebChrome? _chromeSync;
     private WebView? _preview;
 
@@ -30,7 +34,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         InitializeComponent();
 
         BuildToolbar();
-        Body.TextChanged += (_, _) => ScheduleSave();
+        Body.TextChanged += (_, e) => OnTextChanged(e.NewTextValue ?? "");
         Dock.SizeChanged += (_, _) =>
         {
             // The text starts below the strip and ends above the pill and toolbar, so no bar covers it at rest.
@@ -42,19 +46,25 @@ public partial class EditorPage : ContentPage, IQueryAttributable
 
     public async void ApplyQueryAttributes(IDictionary<string, object> query)
     {
-        _loading = true;
+        // Shell applies the same query again when the user comes back from another page.
+        if (_loaded)
+            return;
         if (query.TryGetValue("note", out var raw) && int.TryParse(raw?.ToString(), out var id) && await _repo.GetNoteAsync(id) is { } note)
             _note = note;
         else if (query.TryGetValue("text", out var shared) && shared is string sharedText)
             _note = new Note { Body = sharedText };
         else if (query.TryGetValue("template", out var t) && t?.ToString() == "checklist")
-            _note = new Note { Body = "# Checklist\n\n- [ ] " };
+            _note = new Note { Body = $"# {T("Checklist")}\n\n- [ ] " };
         else
             _note = new Note { Body = "# " };
 
+        // Notes brought in from a computer can hold Windows line ends, which Android's editor counts differently.
+        _note.Body = _note.Body.ReplaceLineEndings("\n");
+        _history = new EditHistory(_note.Body);
         Body.Text = _note.Body;
-        SaveState.Text = _note.Id == 0 ? "New note" : Status("Saved");
-        _loading = false;
+        _loaded = true;
+        ShowHistory();
+        SaveState.Text = _note.Id == 0 ? T("New note") : Status(T("Saved"));
         if (_note.Id != 0 && query.TryGetValue("mode", out var mode) && mode?.ToString() == "view")
         {
             await ShowPreviewAsync();
@@ -64,62 +74,125 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         Body.CursorPosition = Body.Text.Length;
     }
 
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        _window = Window;
+        if (_window is not null)
+            _window.Deactivated += OnWindowDeactivated;
+    }
+
     protected override async void OnDisappearing()
     {
         base.OnDisappearing();
-        _saveDelay?.Cancel();
+        if (_window is not null)
+            _window.Deactivated -= OnWindowDeactivated;
+        _window = null;
         await SaveAsync();
     }
 
-    /// <summary>Preview, or Edit while previewing, is the main action; Share is used less often (E14).</summary>
+    /// <summary>The phone may end the app at any moment once it is not in front, so nothing waits for the autosave.</summary>
+    private async void OnWindowDeactivated(object? sender, EventArgs e) => await SaveAsync();
+
+    /// <summary>Preview, or Edit while previewing, is the main action; Share is used less often.</summary>
     private void BuildPill()
     {
         var previewing = PreviewHost.IsVisible;
         Pill.SetActions(
         [
-            new PillAction(Icons.Back, "Back to Library", () => Shell.Current.GoToAsync("..")),
-            new PillAction(previewing ? Icons.Edit : Icons.Preview, previewing ? "Edit" : "Preview", TogglePreviewAsync, IsPrimary: true),
-            new PillAction(Icons.Share, "Share", ShareAsync)
+            new PillAction(Icons.Back, T("Back to Library"), () => Shell.Current.GoToAsync("..")),
+            new PillAction(previewing ? Icons.Edit : Icons.Preview, previewing ? T("Edit") : T("Preview"), TogglePreviewAsync, IsPrimary: true),
+            new PillAction(Icons.Share, T("Share"), ShareAsync)
         ]);
     }
 
     private void BuildToolbar()
     {
-        void Add(string label, string glyphOrIcon, Action apply, bool isIcon = false) =>
-            Toolbar.Add(Pressable.Tool(isIcon ? Icons.Make(glyphOrIcon) : Pressable.Glyph(glyphOrIcon), label, apply));
+        Pressable Add(string label, string glyphOrIcon, Action apply, bool isIcon = false)
+        {
+            var button = Pressable.Tool(isIcon ? Icons.Make(glyphOrIcon) : Pressable.Glyph(glyphOrIcon), label, apply);
+            Toolbar.Add(button);
+            return button;
+        }
 
-        Add("Bold", "B", () => Wrap("**"));
-        Add("Italic", "I", () => Wrap("*"));
-        Add("Heading", "H", () => LinePrefix("## "));
-        Add("Bulleted list", "•", () => LinePrefix("- "));
-        Add("Checklist", Icons.Check, () => LinePrefix("- [ ] "), isIcon: true);
-        Add("Remind me", Icons.Alarm, () => _ = RemindAsync(), isIcon: true);
-        Add("Quote", Icons.Quote, () => LinePrefix("> "), isIcon: true);
-        Add("Code", "{ }", () => Wrap("`"));
-        Add("Link", Icons.Link, () => Wrap("[", "](https://)"), isIcon: true);
+        _undo = Add(T("Undo"), Icons.Undo, () => Step(_history.Undo()), isIcon: true);
+        _redo = Add(T("Redo"), Icons.Redo, () => Step(_history.Redo()), isIcon: true);
+        Add(T("Checklist"), Icons.Check, () => LinePrefix("- [ ] "), isIcon: true);
+        Add(T("Bold"), "B", () => Wrap("**"));
+        Add(T("Heading"), "H", () => LinePrefix("## "));
+        Add(T("Bulleted list"), "•", () => LinePrefix("- "));
+        Add(T("Remind me"), Icons.Alarm, () => _ = RemindAsync(), isIcon: true);
+        Add(T("Quote"), Icons.Quote, () => LinePrefix("> "), isIcon: true);
+        Add(T("Italic"), "I", () => Wrap("*"));
+        Add(T("Link"), Icons.Link, () => Wrap("[", "](https://)"), isIcon: true);
+        Add(T("Code"), "{ }", () => Wrap("`"));
+        ShowHistory();
+    }
+
+    // Editing
+
+    private void OnTextChanged(string text)
+    {
+        if (!_loaded || text == _history.Text)
+            return;
+        var change = TextChange.Between(_history.Text, text);
+        _history.Record(text);
+        ShowHistory();
+        ScheduleSave();
+        // After the change that is going on: Android does not allow another one inside it.
+        if (change is { Inserted: "\n", Removed: "" } && ListTyping.AfterNewLine(text, change.Start + 1) is { } next)
+            Dispatcher.Dispatch(() =>
+            {
+                if (Body.Text == text)
+                    Body.Change(next, next.Start + next.Inserted.Length);
+            });
+    }
+
+    /// <summary>Makes a change of the app's own, which is one step to undo.</summary>
+    private void Change(TextChange change, int cursor, int selected = 0)
+    {
+        _history.Seal();
+        Body.Change(change, cursor, selected);
+        _history.Seal();
+        Body.Focus();
+    }
+
+    private void Step(TextChange? change)
+    {
+        if (change is { } c)
+            Body.Change(c, c.Start + c.Inserted.Length);
+        ShowHistory();
+        ScheduleSave();
+    }
+
+    private void ShowHistory()
+    {
+        _undo.Opacity = _history.CanUndo ? 1 : 0.35;
+        _redo.Opacity = _history.CanRedo ? 1 : 0.35;
     }
 
     private void Wrap(string open, string? close = null)
     {
         close ??= open;
-        var text = Body.Text ?? "";
-        var start = Math.Clamp(Body.CursorPosition, 0, text.Length);
-        var length = Math.Clamp(Body.SelectionLength, 0, text.Length - start);
-        var selected = text.Substring(start, length);
-        Body.Text = text[..start] + open + selected + close + text[(start + length)..];
-        Body.CursorPosition = start + open.Length;
-        Body.SelectionLength = selected.Length;
-        Body.Focus();
+        var (start, length) = Body.Selection;
+        var selected = (Body.Text ?? "").Substring(start, length);
+        Change(new TextChange(start, selected, open + selected + close), start + open.Length, length);
     }
 
     private void LinePrefix(string prefix)
     {
-        var text = Body.Text ?? "";
-        var pos = Math.Clamp(Body.CursorPosition, 0, text.Length);
-        var lineStart = pos == 0 ? 0 : text.LastIndexOf('\n', pos - 1) + 1;
-        Body.Text = text[..lineStart] + prefix + text[lineStart..];
-        Body.CursorPosition = pos + prefix.Length;
-        Body.Focus();
+        var (start, length) = Body.Selection;
+        var line = start == 0 ? 0 : (Body.Text ?? "").LastIndexOf('\n', start - 1) + 1;
+        Change(new TextChange(line, "", prefix), start + prefix.Length, length);
+    }
+
+    /// <summary>Puts a new version of the whole note in place by changing only what differs.</summary>
+    private void Replace(string text, int? cursor = null)
+    {
+        var change = TextChange.Between(Body.Text ?? "", text);
+        _history.Seal();
+        Body.Change(change, cursor ?? change.Start + change.Inserted.Length);
+        _history.Seal();
     }
 
     /// <summary>
@@ -129,84 +202,103 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     private async Task RemindAsync()
     {
         var text = Body.Text ?? "";
-        var pos = Math.Clamp(Body.CursorPosition, 0, text.Length);
-        var line = text[..pos].Count(c => c == '\n');
+        var line = text.AsSpan(0, Body.Selection.Start).Count('\n');
         var task = NoteTasks.Parse(text).FirstOrDefault(t => t.Line == line);
         var label = task?.Text ?? text.Split('\n')[line].Trim().TrimStart('-', '*', '+', ' ');
         Body.Unfocus();
-        if (await ReminderService.AskAsync(this, label, task is null ? null : NoteTasks.ReminderAt(task), Dock) is not { } when)
+        if (await ReminderService.AskAsync(this, label, task is null ? null : NoteTasks.ReminderAt(task), Dock) is { } when)
         {
-            Body.Focus();
-            return;
+            var changed = NoteTasks.SetDue(text, line, when.At);
+            Replace(changed, changed.Split('\n').Take(line + 1).Sum(l => l.Length + 1) - 1);
+            await SaveAsync();
         }
-        Body.Text = NoteTasks.SetDue(text, line, when.At);
-        var lines = Body.Text.Split('\n');
-        Body.CursorPosition = lines.Take(line + 1).Sum(l => l.Length + 1) - 1;
-        await SaveAsync();
         Body.Focus();
     }
 
+    // Saving
+
     private void ScheduleSave()
     {
-        if (_loading)
-            return;
-        SaveState.Text = "Editing";
+        SaveState.Text = T("Editing");
         _saveDelay?.Cancel();
-        _saveDelay = new CancellationTokenSource();
-        var token = _saveDelay.Token;
-        Task.Delay(800, token).ContinueWith(async t =>
+        var token = (_saveDelay = new CancellationTokenSource()).Token;
+        Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(800), async () =>
         {
-            if (!t.IsCanceled)
-                await MainThread.InvokeOnMainThreadAsync(SaveAsync);
-        }, TaskScheduler.Default);
+            if (!token.IsCancellationRequested)
+                await SaveAsync();
+        });
     }
 
     /// <summary>Save state with a word count, as writing apps show, so progress is visible at a glance.</summary>
     private string Status(string state)
     {
-        var words = MarkdownRenderer.ToPlainText(Body.Text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        return words == 0 ? state : $"{state} · {words} {(words == 1 ? "word" : "words")}";
+        var words = TextCount.Words(Body.Text ?? "");
+        return words == 0 ? state : $"{state} · {N(words, "1 word", "{0} words")}";
     }
 
     private async Task SaveAsync()
     {
-        var body = Body.Text ?? "";
-        if (body == _note.Body && _note.Id != 0)
+        if (!_loaded)
+            return;
+        _saveDelay?.Cancel();
+        // One at a time: two saves of a new note at once would make two notes.
+        await _saving.WaitAsync();
+        try
         {
-            SaveState.Text = Status("Saved");
-            return;
+            var body = Body.Text ?? "";
+            if (body == _note.Body && _note.Id != 0)
+            {
+                SaveState.Text = Status(T("Saved"));
+                return;
+            }
+            if (_note.Id == 0 && string.IsNullOrWhiteSpace(body.Trim('#', ' ', '\n')))
+                return;
+            var before = _note.Body;
+            _note.Body = body;
+            try
+            {
+                await _repo.SaveNoteAsync(_note);
+            }
+            catch (Exception)
+            {
+                _note.Body = before;
+                SaveState.Text = T("Not saved");
+                _ = Notice.ShowAsync(this, T("The note could not be saved. Check that the phone has free space."), T("Try again"), SaveAsync, Dock);
+                return;
+            }
+            if (Body.Text == body)
+                SaveState.Text = Status(T("Saved"));
+            // Only notes that have or had a reminder time can change what is scheduled.
+            if (before.Contains("(@", StringComparison.Ordinal) || body.Contains("(@", StringComparison.Ordinal))
+                await ReminderService.RescheduleAsync();
         }
-        if (_note.Id == 0 && string.IsNullOrWhiteSpace(body.Trim('#', ' ', '\n')))
-            return;
-        var hadTimes = _note.Body.Contains("(@", StringComparison.Ordinal);
-        _note.Body = body;
-        await _repo.SaveNoteAsync(_note);
-        SaveState.Text = Status("Saved");
-        // Only notes that have or had a reminder time can change what is scheduled.
-        if (hadTimes || body.Contains("(@", StringComparison.Ordinal))
-            await ReminderService.RescheduleAsync();
+        finally
+        {
+            _saving.Release();
+        }
     }
+
+    // Reading
 
     private async Task TogglePreviewAsync()
     {
-        if (PreviewHost.IsVisible)
+        if (!PreviewHost.IsVisible)
         {
-            PreviewHost.IsVisible = false;
-            Body.IsVisible = true;
-            ToolbarGlass.IsVisible = true;
-            BuildPill();
-            Body.Focus();
+            await ShowPreviewAsync();
             return;
         }
-        await ShowPreviewAsync();
+        PreviewHost.IsVisible = false;
+        Body.IsVisible = true;
+        ToolbarGlass.IsVisible = true;
+        BuildPill();
+        Body.Focus();
     }
 
     /// <summary>The note as it reads. Task boxes can be ticked here; the formatting bar is hidden.</summary>
     private async Task ShowPreviewAsync()
     {
         await SaveAsync();
-        var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(Body.Text ?? ""), ViewMode.Reading,
-            new ReaderSettings(_themes.Current, _settings.ReadingFontSize, AllowRemoteImages: _settings.AllowRemoteImages, TaskBoxes: true));
+        var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(Body.Text ?? ""), ViewMode.Reading, new ReaderSettings(_themes.Current, _settings.ReadingFontSize, TaskBoxes: true));
         Preview.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
         Body.IsVisible = false;
         ToolbarGlass.IsVisible = false;
@@ -234,40 +326,33 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         var tasks = NoteTasks.Parse(Body.Text ?? "");
         if (index < 0 || index >= tasks.Count)
             return;
-        Body.Text = NoteTasks.Toggle(Body.Text ?? "", tasks[index].Line);
+        Replace(NoteTasks.Toggle(Body.Text ?? "", tasks[index].Line));
         await SaveAsync();
     }
 
-    /// <summary>Exports in the formats available in v0.1 and hands the file to the Android share sheet.</summary>
+    /// <summary>Hands the note to Android's share sheet as a file.</summary>
     private async Task ShareAsync()
     {
         await SaveAsync();
         // The sheet rises from the bottom edge, so the keyboard goes away first.
         Body.Unfocus();
-        var choice = await BottomSheet.ChooseAsync(this, "Share as", ["Word (.docx)", "Markdown (.md)", "Plain text (.txt)", "Web page (.html)"]);
-        if (choice is null or "Cancel")
-            return;
-        var name = DocumentService.SafeFileName(_note.Title, "Note");
-        string path;
-        if (choice == "Word (.docx)")
+        var title = _note.Title.Length > 0 ? _note.Title : T("Note");
+        // Word comes first: it is what most people can open.
+        await BottomSheet.MenuAsync(this, T("Share as"), null,
+            new SheetOption(T("Word (.docx)"), () => Send(".docx", () => Core.Export.DocxWriter.FromMarkdown(_note.Body, title))),
+            new SheetOption(T("Plain text (.txt)"), () => Send(".txt", () => Text(MarkdownRenderer.ToPlainText(_note.Body)))),
+            new SheetOption(T("Markdown (.md)"), () => Send(".md", () => Text(_note.Body))),
+            new SheetOption(T("Web page (.html)"), () => Send(".html", () => Text(HtmlRenderer.Page(MarkdownRenderer.ToHtml(_note.Body), ViewMode.Reading, new ReaderSettings(ThemeCatalog.Get("Daylight")))))));
+
+        static byte[] Text(string s) => System.Text.Encoding.UTF8.GetBytes(s);
+
+        async Task Send(string extension, Func<byte[]> make)
         {
-            // Word is what most people can open, so a note can go back in the format others expect.
-            path = System.IO.Path.Combine(FileSystem.CacheDirectory, name + ".docx");
-            var title = _note.Title.Length > 0 ? _note.Title : "Note";
-            await File.WriteAllBytesAsync(path, await Task.Run(() => Core.Export.DocxWriter.FromMarkdown(_note.Body, title)));
+            var name = DocumentService.SafeFileName(title, "Note");
+            var path = Path.Combine(FileSystem.CacheDirectory, (name.Length > 60 ? name[..60].TrimEnd() : name) + extension);
+            await File.WriteAllBytesAsync(path, await Task.Run(make));
+            await Share.Default.RequestAsync(new ShareFileRequest(title, new ShareFile(path)));
         }
-        else
-        {
-            var (ext, content) = choice switch
-            {
-                "Plain text (.txt)" => (".txt", MarkdownRenderer.ToPlainText(_note.Body)),
-                "Web page (.html)" => (".html", HtmlRenderer.Page(MarkdownRenderer.ToHtml(_note.Body), ViewMode.Reading, new ReaderSettings(ThemeCatalog.Get("Daylight")))),
-                _ => (".md", _note.Body)
-            };
-            path = System.IO.Path.Combine(FileSystem.CacheDirectory, name + ext);
-            await File.WriteAllTextAsync(path, content);
-        }
-        await Share.Default.RequestAsync(new ShareFileRequest(name, new ShareFile(path)));
     }
 
     /// <summary>Back closes an open sheet before it leaves the page.</summary>

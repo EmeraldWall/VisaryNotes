@@ -1,5 +1,6 @@
 using System.Text;
 using static VisaryNotes.Core.Documents.LittleEndian;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -16,9 +17,9 @@ public static class XlsReader
     public static Document Read(Stream stream, string fileName)
     {
         var file = new CompoundFile(ReadLimits.ReadAll(stream));
-        var data = file.Stream("Workbook") ?? file.Stream("Book") ?? throw new DocumentReadException("This file has no workbook, so it is not a valid .xls.");
+        var data = file.Stream("Workbook") ?? file.Stream("Book") ?? throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         if (U16(data, 0) != 0x809 || U16(data, 4) != 0x600)
-            throw new DocumentReadException("This workbook was made by a version of Excel from before 1997, which is not supported.");
+            throw new DocumentReadException(T("This workbook was made by a version of Excel from before 1997, which is not supported."));
 
         var doc = new Document { Format = DocumentFormat.Sheet, Title = Path.GetFileNameWithoutExtension(fileName) };
         var strings = new List<string>();
@@ -36,7 +37,7 @@ public static class XlsReader
             switch (type)
             {
                 case 0x2F:
-                    throw new DocumentReadException("This workbook is password protected.");
+                    throw new DocumentReadException(T("This file is password protected. Ask the sender for a copy without a password."));
                 case 0x22:
                     from1904 = U16(data, start) == 1;
                     break;

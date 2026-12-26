@@ -14,8 +14,8 @@
 
 		<ApplicationTitle>VisaryNotes</ApplicationTitle>
 		<ApplicationId>com.vishvplus.visarynotes</ApplicationId>
-		<ApplicationDisplayVersion>0.2.11</ApplicationDisplayVersion>
-		<ApplicationVersion>13</ApplicationVersion>
+		<ApplicationDisplayVersion>0.3.0</ApplicationDisplayVersion>
+		<ApplicationVersion>14</ApplicationVersion>
 
 		<!-- Android 12 and newer. -->
 		<SupportedOSPlatformVersion>31.0</SupportedOSPlatformVersion>
@@ -27,6 +27,12 @@
 		<RuntimeIdentifiers Condition="'$(Configuration)' != 'Release' or '$(EmulatorBuild)' == 'true'">android-arm64;android-x64</RuntimeIdentifiers>
 	</PropertyGroup>
 
+	<PropertyGroup Condition="'$(Channel)' == 'test'">
+		<!-- A test build installs beside the real app instead of over it: -p:Channel=test. -->
+		<ApplicationId>com.vishvplus.visarynotes.test</ApplicationId>
+		<ApplicationTitle>VisaryNotes Test</ApplicationTitle>
+	</PropertyGroup>
+
 	<ItemGroup>
 		<!-- The app icon is a hand written adaptive icon with a themed (monochrome) layer, which MauiIcon cannot
 		     produce: Platforms/Android/Resources/mipmap-anydpi-v26/vn_icon.xml. Source drawing: design/icon. -->
@@ -34,12 +40,12 @@
 		<MauiImage Include="Resources\Images\*" />
 		<MauiFont Include="Resources\Fonts\*" />
 		<MauiAsset Include="Resources\Raw\**" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
+		<MauiAsset Include="..\..\licenses\*.txt" LogicalName="licenses/%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" />
-		<PackageReference Include="CommunityToolkit.Mvvm" />
 	</ItemGroup>
 
 	<ItemGroup>

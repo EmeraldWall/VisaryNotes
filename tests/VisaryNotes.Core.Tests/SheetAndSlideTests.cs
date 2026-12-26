@@ -150,3 +150,16 @@ public class WhatAFileIsTests
         Assert.Contains("empty", Assert.Throws<DocumentReadException>(() => DocumentLoader.Load(new MemoryStream(), "a.docx")).Message);
     }
 }
+
+public class LockedFileTests
+{
+    [Fact]
+    public void A_protected_pdf_opens_with_its_password_only()
+    {
+        LoadedDocument Open(string? password) => DocumentLoader.Load(new MemoryStream(Fixture.Bytes("locked.pdf")), "locked.pdf", null, password);
+        Assert.Throws<PasswordNeededException>(() => Open(null));
+        Assert.Throws<PasswordNeededException>(() => Open("wrong"));
+        using var doc = Open("asha1990");
+        Assert.Contains("work from home", doc.PlainText());
+    }
+}

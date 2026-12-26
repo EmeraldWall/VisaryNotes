@@ -50,10 +50,25 @@ public sealed class SettingsService
         set => Preferences.Set("readingFontSize", Math.Clamp(value, MinReadingFontSize, MaxReadingFontSize));
     }
 
-    public bool AllowRemoteImages
+    /// <summary>The choices a backup carries to another phone.</summary>
+    public IReadOnlyDictionary<string, string> Export() => new Dictionary<string, string>
     {
-        get => Preferences.Get("allowRemoteImages", false);
-        set => Preferences.Set("allowRemoteImages", value);
+        ["theme"] = ThemeName,
+        ["hand"] = Hand.ToString(),
+        ["density"] = Density.ToString(),
+        ["textSize"] = ReadingFontSize.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    };
+
+    public void Import(IReadOnlyDictionary<string, string> choices)
+    {
+        if (choices.TryGetValue("theme", out var theme) && Core.Theming.ThemeCatalog.Themes.Any(t => t.Name == theme))
+            ThemeName = theme;
+        if (choices.TryGetValue("hand", out var hand) && Enum.TryParse<Handedness>(hand, out var h))
+            Hand = h;
+        if (choices.TryGetValue("density", out var density) && Enum.TryParse<Density>(density, out var d))
+            Density = d;
+        if (choices.TryGetValue("textSize", out var size) && double.TryParse(size, System.Globalization.CultureInfo.InvariantCulture, out var s))
+            ReadingFontSize = s;
     }
 
     public double RowHeight => Density switch

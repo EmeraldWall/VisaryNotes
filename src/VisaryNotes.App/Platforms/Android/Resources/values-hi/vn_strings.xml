@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vn_widget_capture">तुरंत लिखें</string>
+    <string name="vn_widget_reading">पढ़ना जारी रखें</string>
+    <string name="vn_widget_capture_desc">एक टैप में नया नोट, चेकलिस्ट या फ़ाइल</string>
+    <string name="vn_widget_reading_desc">पिछला दस्तावेज़ वहीं से पढ़ें जहाँ छोड़ा था</string>
+    <string name="vn_new_note">नया नोट</string>
+    <string name="vn_new_checklist">चेकलिस्ट</string>
+    <string name="vn_open_file">फ़ाइल खोलें</string>
+    <string name="vn_nothing_open">अभी कुछ खुला नहीं है</string>
+</resources>

@@ -2,6 +2,7 @@ using System.Text;
 using SQLite;
 using VisaryNotes.Core.Documents;
 using VisaryNotes.Core.Rendering;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Data;
 
@@ -10,7 +11,8 @@ public sealed class LibraryRepository
 {
     private static readonly TimeSpan TrashRetention = TimeSpan.FromDays(30);
     /// <summary>Text kept for search from one document. More than this is a book, found by its first part.</summary>
-    private const int MaxIndexedChars = 2_000_000;
+    public const int MaxIndexedChars = 2_000_000;
+    private readonly SemaphoreSlim _opening = new(1);
     // Marks (category M) are part of a word in Hindi and many other scripts. The default tokenizer splits at them.
     private const string Tokenizer = "tokenize=\"unicode61 categories 'L* N* Co M*'\"";
     private const int SchemaVersion = 2;
@@ -27,6 +29,21 @@ public sealed class LibraryRepository
     {
         if (_ready)
             return;
+        // The Library, a reminder and a file from another app can all ask at once when the app starts.
+        await _opening.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!_ready)
+                await PrepareAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _opening.Release();
+        }
+    }
+
+    private async Task PrepareAsync()
+    {
         await _db.CreateTablesAsync<Note, DocumentEntry, Highlight, NoteLink>().ConfigureAwait(false);
         if (await _db.ExecuteScalarAsync<int>("PRAGMA user_version").ConfigureAwait(false) < SchemaVersion)
         {
@@ -115,7 +132,7 @@ public sealed class LibraryRepository
     private static string TrashLeft(DateTime deletedUtc)
     {
         var days = Math.Max(0, (int)Math.Ceiling((deletedUtc + TrashRetention - DateTime.UtcNow).TotalDays));
-        return days == 1 ? "1 day left" : $"{days} days left";
+        return N(days, "1 day left", "{0} days left");
     }
 
     public async Task RestoreAsync(int noteId)
@@ -181,6 +198,13 @@ public sealed class LibraryRepository
         return entry;
     }
 
+    /// <summary>The document whose stored file has this fingerprint, however it was named when it arrived.</summary>
+    public async Task<DocumentEntry?> DocumentByHashAsync(string hash)
+    {
+        await InitAsync().ConfigureAwait(false);
+        return (await _db.QueryAsync<DocumentEntry>("SELECT * FROM documents WHERE instr(Uri, ?) > 0 ORDER BY InLibrary DESC, LastOpenedAt DESC LIMIT 1", $"/{hash}-").ConfigureAwait(false)).FirstOrDefault();
+    }
+
     public async Task<DocumentEntry?> GetDocumentAsync(int id)
     {
         await InitAsync().ConfigureAwait(false);
@@ -213,8 +237,8 @@ public sealed class LibraryRepository
             text = text[..MaxIndexedChars];
         await _db.ExecuteAsync("DELETE FROM doc_search WHERE rowid = ?", d.Id).ConfigureAwait(false);
         await _db.ExecuteAsync("INSERT INTO doc_search(rowid, title, body) VALUES (?, ?, ?)", d.Id, d.DisplayName, text).ConfigureAwait(false);
-        d.Indexed = true;
-        await _db.UpdateAsync(d).ConfigureAwait(false);
+        await _db.ExecuteAsync("UPDATE documents SET Indexed = 1, DisplayName = ? WHERE Id = ? AND NOT Named", d.DisplayName, d.Id).ConfigureAwait(false);
+        await _db.ExecuteAsync("UPDATE documents SET Indexed = 1 WHERE Id = ?", d.Id).ConfigureAwait(false);
         return d.DisplayName;
     }
 
@@ -235,12 +259,9 @@ public sealed class LibraryRepository
 
     public async Task SetProgressAsync(int documentId, double progress, int viewMode)
     {
-        var d = await _db.FindAsync<DocumentEntry>(documentId).ConfigureAwait(false);
-        if (d is null)
-            return;
-        d.Progress = Math.Clamp(progress, 0, 1);
-        d.ViewMode = viewMode;
-        await _db.UpdateAsync(d).ConfigureAwait(false);
+        await InitAsync().ConfigureAwait(false);
+        // Only these two columns: the file may be getting its name from the background at the same moment.
+        await _db.ExecuteAsync("UPDATE documents SET Progress = ?, ViewMode = ? WHERE Id = ?", Math.Clamp(progress, 0, 1), viewMode, documentId).ConfigureAwait(false);
     }
 
     /// <summary>The most recently opened Library document that is not finished.</summary>
@@ -418,7 +439,7 @@ public sealed class LibraryRepository
         {
             var found = inside.TryGetValue(d.Id, out var words) && terms.Any(t => words.Contains(t, StringComparison.OrdinalIgnoreCase));
             notes.Add(new LibraryItem(LibraryItemKind.Document, d.Id, d.DisplayName,
-                found ? string.Join(' ', words!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : DocumentLoader.Badge(d.Kind) + " document",
+                found ? string.Join(' ', words!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : T("{0} document", DocumentLoader.Badge(d.Kind)),
                 DocumentLoader.Badge(d.Kind), d.LastOpenedAt, false, false, Find: found ? query.Trim() : null));
         }
         return notes;
@@ -456,7 +477,7 @@ public sealed class LibraryRepository
         var items = new List<LibraryItem>();
         foreach (var n in await NotesWithAsync("[ ]").ConfigureAwait(false))
             foreach (var t in NoteTasks.Parse(n.Body).Where(t => !t.Done))
-                items.Add(new LibraryItem(LibraryItemKind.Task, n.Id, t.Text.Length > 0 ? t.Text : "Untitled task", n.Title, "",
+                items.Add(new LibraryItem(LibraryItemKind.Task, n.Id, t.Text.Length > 0 ? t.Text : T("Untitled task"), n.Title, "",
                     n.UpdatedAt, false, false, t.Line, NoteTasks.ReminderAt(t), t.Done));
         return items
             .OrderBy(i => i.Due is null)
@@ -627,13 +648,13 @@ public sealed class LibraryRepository
     {
         var parts = new List<string>();
         if (!string.IsNullOrEmpty(d.Source))
-            parts.Add($"From {d.Source}");
+            parts.Add(T("From {0}", d.Source));
         if (d.Progress > 0.01)
-            parts.Add($"{Math.Round(d.Progress * 100)}% read");
+            parts.Add(T("{0}% read", Math.Round(d.Progress * 100)));
         if (highlights > 0)
-            parts.Add(highlights == 1 ? "1 highlight" : $"{highlights} highlights");
+            parts.Add(N(highlights, "1 highlight", "{0} highlights"));
         if (linked)
-            parts.Add("linked note");
-        return parts.Count > 0 ? string.Join(", ", parts) : DocumentLoader.Badge(d.Kind) + " document";
+            parts.Add(T("linked note"));
+        return parts.Count > 0 ? string.Join(", ", parts) : T("{0} document", DocumentLoader.Badge(d.Kind));
     }
 }

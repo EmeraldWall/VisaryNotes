@@ -16,19 +16,21 @@ public static class MarkdownRenderer
         .Build();
 
     /// <param name="loadImage">Returns bytes and a MIME type for a relative image path, or null when it cannot be found.</param>
-    public static string ToHtml(string markdown, Func<string, (byte[] Data, string Mime)?>? loadImage = null, bool allowRemoteImages = false)
+    public static string ToHtml(string markdown, Func<string, (byte[] Data, string Mime)?>? loadImage = null)
     {
         var doc = Markdown.Parse(markdown, Pipeline);
 
-        foreach (var link in doc.Descendants<LinkInline>())
+        foreach (var link in doc.Descendants<LinkInline>().ToList())
         {
             if (!link.IsImage || string.IsNullOrEmpty(link.Url))
                 continue;
             var url = link.Url;
             if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
-                if (!allowRemoteImages)
-                    link.Url = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+                // The app never goes online. A picture on the web becomes a link the reader can choose to open.
+                link.IsImage = false;
+                if (link.FirstChild is null)
+                    link.AppendChild(new LiteralInline(url));
                 continue;
             }
             if (url.StartsWith("data:", StringComparison.OrdinalIgnoreCase))

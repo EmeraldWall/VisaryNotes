@@ -161,7 +161,6 @@ public class Pressable : Border
     public Pressable(Func<Task>? run)
     {
         _run = run;
-        StrokeThickness = 0;
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) =>
         {

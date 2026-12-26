@@ -1,4 +1,5 @@
 using VisaryNotes.Core.Rendering;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -17,7 +18,9 @@ public enum DocumentKind
     Xls,
     Csv,
     Pptx,
-    Ppt
+    Ppt,
+    /// <summary>A Word, Excel or PowerPoint file with a password, which cannot be read.</summary>
+    Locked
 }
 
 /// <summary>A document opened for viewing, ready to render in either view mode.</summary>
@@ -114,19 +117,19 @@ public sealed class LoadedDocument : IDisposable
         if (IsSlides)
             return HtmlRenderer.RenderSlides(Model!, HasOriginal ? mode : ViewMode.Reading, settings, highlights);
         if (Kind == DocumentKind.Markdown)
-            return HtmlRenderer.Page(MarkdownRenderer.ToHtml(Markdown ?? "", null, settings.AllowRemoteImages), ViewMode.Reading, settings, null, highlights);
+            return HtmlRenderer.Page(MarkdownRenderer.ToHtml(Markdown ?? ""), ViewMode.Reading, settings, null, highlights);
         return HtmlRenderer.Render(Model!, mode, settings, highlights);
     }
 
     /// <summary>All the text, for search. A PDF is read here page by page, so call it off the UI thread.</summary>
-    public string PlainText(CancellationToken cancel = default)
+    public string PlainText(CancellationToken cancel = default, int most = int.MaxValue)
     {
         if (Kind == DocumentKind.Markdown)
             return MarkdownRenderer.ToPlainText(Markdown ?? "");
         if (Pdf is null)
             return Model?.PlainText() ?? "";
         var sb = new System.Text.StringBuilder();
-        for (var n = 1; n <= Pdf.Pages.Count; n++)
+        for (var n = 1; n <= Pdf.Pages.Count && sb.Length < most; n++)
         {
             cancel.ThrowIfCancellationRequested();
             sb.AppendLine(Pdf.PageText(n)).AppendLine();
@@ -175,22 +178,23 @@ public static class DocumentLoader
     }
 
     /// <summary>Reads a file. Whatever is wrong with it, the only exception is a DocumentReadException that says so in words.</summary>
-    public static LoadedDocument Load(Stream stream, string fileName, string? mimeType = null)
+    /// <param name="password">For a protected PDF. Without the right one a PasswordNeededException is thrown.</param>
+    public static LoadedDocument Load(Stream stream, string fileName, string? mimeType = null, string? password = null)
     {
         var bytes = ReadLimits.ReadAll(stream);
         if (bytes.Length == 0)
-            throw new DocumentReadException("This file is empty. It may not have been downloaded completely.");
+            throw new DocumentReadException(T("This file is empty. It may not have been downloaded completely."));
         try
         {
-            return Load(bytes, fileName, mimeType);
+            return Load(bytes, fileName, mimeType, password);
         }
         catch (Exception ex) when (ex is not DocumentReadException)
         {
-            throw new DocumentReadException("This file is damaged or was not downloaded completely.", ex);
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."), ex);
         }
     }
 
-    private static LoadedDocument Load(byte[] bytes, string fileName, string? mimeType)
+    private static LoadedDocument Load(byte[] bytes, string fileName, string? mimeType, string? password)
     {
         var kind = Sniff(bytes, KindOf(fileName, mimeType));
         var stream = new MemoryStream(bytes);
@@ -207,12 +211,13 @@ public static class DocumentLoader
             DocumentKind.Odt => new LoadedDocument { FileName = fileName, Kind = kind, Model = OdtReader.Read(stream, fileName) },
             DocumentKind.Docx => new LoadedDocument { FileName = fileName, Kind = kind, Model = DocxReader.Read(stream, fileName) },
             DocumentKind.Doc => new LoadedDocument { FileName = fileName, Kind = kind, Model = DocReader.Read(stream, fileName) },
-            DocumentKind.Pdf => new LoadedDocument { FileName = fileName, Kind = kind, Pdf = PdfSession.Open(bytes, fileName) },
+            DocumentKind.Pdf => new LoadedDocument { FileName = fileName, Kind = kind, Pdf = PdfSession.Open(bytes, fileName, password) },
             DocumentKind.Xlsx => new LoadedDocument { FileName = fileName, Kind = kind, Model = XlsxReader.Read(stream, fileName) },
             DocumentKind.Xls => new LoadedDocument { FileName = fileName, Kind = kind, Model = XlsReader.Read(stream, fileName) },
             DocumentKind.Csv => new LoadedDocument { FileName = fileName, Kind = kind, Model = CsvReader.Read(stream, fileName) },
             DocumentKind.Pptx => new LoadedDocument { FileName = fileName, Kind = kind, Model = PptxReader.Read(stream, fileName) },
             DocumentKind.Ppt => new LoadedDocument { FileName = fileName, Kind = kind, Model = PptReader.Read(stream, fileName) },
+            DocumentKind.Locked => throw new DocumentReadException(T("This file is password protected. Ask the sender for a copy without a password.")),
             _ => throw new UnsupportedDocumentException()
         };
     }
@@ -276,10 +281,10 @@ public static class DocumentLoader
             if (file.Has("WordDocument")) return DocumentKind.Doc;
             if (file.Has("Workbook") || file.Has("Book")) return DocumentKind.Xls;
             if (file.Has("PowerPoint Document")) return DocumentKind.Ppt;
-            if (file.Has("EncryptedPackage")) throw new DocumentReadException("This file is password protected.");
+            if (file.Has("EncryptedPackage")) return DocumentKind.Locked;
             return DocumentKind.Unsupported;
         }
-        catch (DocumentReadException ex) when (!ex.Message.Contains("password", StringComparison.Ordinal))
+        catch (DocumentReadException)
         {
             return null;
         }
@@ -305,6 +310,21 @@ public static class DocumentLoader
         Kind = DocumentKind.PlainText,
         Model = PlainTextReader.Read(new MemoryStream(bytes), fileName)
     };
+
+    /// <summary>
+    /// The name with an ending that fits what the file is. Chats often leave the ending off or change it, and other
+    /// apps, and a computer after a backup, go by the ending.
+    /// </summary>
+    public static string WithExtension(string fileName, DocumentKind kind)
+    {
+        if (kind is DocumentKind.Unsupported or DocumentKind.Locked || KindOf(fileName) == kind)
+            return fileName;
+        var ext = "." + Badge(kind).ToLowerInvariant();
+        var own = Path.GetExtension(fileName);
+        // Only a real ending is replaced: in "Notes 1.2 final" the dot is part of the name.
+        var known = KindOf(fileName) != DocumentKind.Unsupported || own.Equals(".bin", StringComparison.OrdinalIgnoreCase) || own == ".";
+        return (known ? Path.GetFileNameWithoutExtension(fileName) : fileName) + ext;
+    }
 
     public static string Badge(DocumentKind kind) => kind switch
     {

@@ -3,9 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:pages="clr-namespace:VisaryNotes.App.Pages"
              xmlns:controls="clr-namespace:VisaryNotes.App.Controls"
+             xmlns:l="clr-namespace:VisaryNotes.App.Localization"
              x:Class="VisaryNotes.App.Pages.LibraryPage"
-             x:DataType="pages:LibraryPage"
-             Title="Library">
+             x:DataType="pages:LibraryPage">
 
     <Grid>
         <!-- Read zone: content scrolls under the glass strip and the dock. -->
@@ -15,7 +15,7 @@
                     <BoxView HeightRequest="{StaticResource HStrip}" Color="Transparent" />
                     <controls:Pressable x:Name="ContinueRow" IsVisible="False" Padding="{StaticResource InsetRow}">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Sp3}">
-                            <Border Style="{StaticResource Badge}" BackgroundColor="{DynamicResource Ink}">
+                            <Border Style="{StaticResource BadgeBox}" BackgroundColor="{DynamicResource Ink}">
                                 <Label x:Name="ContinueBadge" Style="{StaticResource BadgeText}" TextColor="{DynamicResource Paper}" />
                             </Border>
                             <VerticalStackLayout Grid.Column="1" Spacing="{StaticResource Sp1}" VerticalOptions="Center">
@@ -32,19 +32,19 @@
                     <!-- First run: what the app is for, the promises that lower the cost of trying,
                          and the one way in the pill does not offer. Open file and New note are the pill's own buttons, not repeated here. -->
                     <VerticalStackLayout x:Name="EmptyText" IsVisible="False" Padding="{StaticResource InsetSheet}" Spacing="{StaticResource Sp3}">
-                        <Label Text="Your reading and your notes, in one place" Style="{StaticResource T1}" FontFamily="FigtreeBold" MaxLines="2" LineBreakMode="WordWrap" />
-                        <Label Style="{StaticResource T2}" TextColor="{DynamicResource Ink}" MaxLines="4" LineBreakMode="WordWrap"
-                               Text="Open a file someone sent you, select a passage, and quote it into a note. The quote keeps a link back to its page. Start with Open file or New note below." />
-                        <controls:Pressable x:Name="EmptyImport" Style="{StaticResource WideButton}" SemanticProperties.Description="Bring Markdown notes from another app">
-                            <Label Text="Bring Markdown notes" Style="{StaticResource WideButtonText}" />
+                        <Label Text="{l:T 'Your reading and your notes, in one place'}" Style="{StaticResource T1}" FontFamily="FigtreeBold" MaxLines="3" LineBreakMode="WordWrap" />
+                        <Label Style="{StaticResource T2}" TextColor="{DynamicResource Ink}" MaxLines="8" LineBreakMode="WordWrap"
+                               Text="{l:T 'Open a file someone sent you and it stays here, easy to find again. Select a passage to quote it into a note with a link back to its place. Start with Open file or New note below.'}" />
+                        <controls:Pressable x:Name="EmptyImport" Style="{StaticResource WideButton}" SemanticProperties.Description="{l:T 'Bring Markdown notes from another app'}">
+                            <Label Text="{l:T 'Bring Markdown notes'}" Style="{StaticResource WideButtonText}" />
                         </controls:Pressable>
-                        <Label Style="{StaticResource T2}" MaxLines="3" LineBreakMode="WordWrap"
-                               Text="Works offline. No account. Notes stay plain Markdown that you can take anywhere." />
+                        <Label Style="{StaticResource T2}" MaxLines="6" LineBreakMode="WordWrap"
+                               Text="{l:T 'Works offline. No account, no ads. Your notes and files stay on this phone.'}" />
                     </VerticalStackLayout>
                     <VerticalStackLayout x:Name="TrashHeader" IsVisible="False" Padding="{StaticResource InsetSheet}" Spacing="{StaticResource Sp3}">
-                        <Label x:Name="TrashText" Style="{StaticResource T2}" TextColor="{DynamicResource Ink}" MaxLines="3" LineBreakMode="WordWrap" />
-                        <controls:Pressable x:Name="EmptyTrash" Style="{StaticResource WideButton}" SemanticProperties.Description="Empty Trash">
-                            <Label Text="Empty Trash" Style="{StaticResource WideButtonText}" />
+                        <Label x:Name="TrashText" Style="{StaticResource T2}" TextColor="{DynamicResource Ink}" MaxLines="6" LineBreakMode="WordWrap" />
+                        <controls:Pressable x:Name="EmptyTrash" Style="{StaticResource WideButton}" SemanticProperties.Description="{l:T 'Empty Trash'}">
+                            <Label Text="{l:T 'Empty Trash'}" Style="{StaticResource WideButtonText}" />
                         </controls:Pressable>
                     </VerticalStackLayout>
                 </VerticalStackLayout>
@@ -58,11 +58,11 @@
                         <controls:PressRow ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Sp3}"
                                            Padding="{StaticResource InsetRowLead}" MinimumHeightRequest="{Binding RowHeight}"
                                            Tapped="OnRowTapped" LongPressed="OnRowLongPressed">
-                            <Border Style="{StaticResource Badge}" BackgroundColor="{Binding BadgeFill}" IsVisible="{Binding NotSelecting}">
+                            <Border Style="{StaticResource BadgeBox}" BackgroundColor="{Binding BadgeFill}" IsVisible="{Binding NotSelecting}">
                                 <Label Text="{Binding Badge}" Style="{StaticResource BadgeText}" TextColor="{Binding BadgeInk}" />
                             </Border>
                             <!-- In selection mode the badge becomes a check box: outlined when off, filled ink with a tick when on. -->
-                            <Border Style="{StaticResource Badge}" BackgroundColor="{Binding CheckFill}" IsVisible="{Binding IsSelecting}">
+                            <Border Style="{StaticResource BadgeBox}" BackgroundColor="{Binding CheckFill}" IsVisible="{Binding IsSelecting}">
                                 <Path Data="M5 12L9 16L19 6" Stroke="{DynamicResource PaperBrush}" StrokeThickness="2.5" StrokeLineCap="Square"
                                       WidthRequest="24" HeightRequest="24" HorizontalOptions="Center" VerticalOptions="Center"
                                       IsVisible="{Binding IsSelected}" InputTransparent="True" />
@@ -96,10 +96,10 @@
         <!-- Glance zone: passive information only. Settings is rarely used, so it may live here. -->
         <controls:GlassView VerticalOptions="Start" HeightRequest="{StaticResource HStrip}">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource Sp3}" Padding="{StaticResource InsetStrip}">
-                <Label Text="Library" Style="{StaticResource StripTitle}" />
+                <Label Text="{l:T 'Library'}" Style="{StaticResource StripTitle}" />
                 <Label x:Name="Counts" Grid.Column="1" Style="{StaticResource T2}" VerticalTextAlignment="Center" />
                 <controls:Pressable x:Name="SettingsButton" Grid.Column="2" WidthRequest="{StaticResource HControl}" HeightRequest="{StaticResource HControl}"
-                                    SemanticProperties.Description="Settings" />
+                                    SemanticProperties.Description="{l:T 'Settings'}" />
             </Grid>
         </controls:GlassView>
 
@@ -109,11 +109,11 @@
                 <controls:ActionPill x:Name="Pill" />
                 <Grid x:Name="SearchRow" IsVisible="False" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Sp2}">
                     <Border Style="{StaticResource Field}">
-                        <Entry x:Name="SearchEntry" Placeholder="Search notes and documents" ReturnType="Search"
-                               SemanticProperties.Description="Search notes and documents" />
+                        <Entry x:Name="SearchEntry" Placeholder="{l:T 'Search notes and documents'}" ReturnType="Search"
+                               SemanticProperties.Description="{l:T 'Search notes and documents'}" />
                     </Border>
                     <controls:GlassView Grid.Column="1" IsPill="True" WidthRequest="{StaticResource HPrimary}" HeightRequest="{StaticResource HPrimary}">
-                        <controls:Pressable x:Name="CancelSearch" SemanticProperties.Description="Cancel search" />
+                        <controls:Pressable x:Name="CancelSearch" SemanticProperties.Description="{l:T 'Cancel search'}" />
                     </controls:GlassView>
                 </Grid>
             </Grid>
@@ -124,11 +124,11 @@
             <controls:GlassView x:Name="SelectBar" IsVisible="False">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="{StaticResource Sp1}" Margin="{StaticResource InsetBar}">
                     <controls:Pressable x:Name="SelectClose" WidthRequest="{StaticResource HControl}" HeightRequest="{StaticResource HControl}"
-                                        SemanticProperties.Description="Done selecting" />
+                                        SemanticProperties.Description="{l:T 'Done selecting'}" />
                     <Label x:Name="SelectCount" Grid.Column="1" Style="{StaticResource T1}" FontFamily="FigtreeBold" VerticalTextAlignment="Center" />
                     <controls:Pressable x:Name="SelectAll" Grid.Column="2" HeightRequest="{StaticResource HControl}" Padding="{StaticResource InsetButtonSmall}"
-                                        SemanticProperties.Description="Select all">
-                        <Label Text="All" Style="{StaticResource OutlineButtonText}" FontSize="{StaticResource FontUi}" />
+                                        SemanticProperties.Description="{l:T 'Select all'}">
+                        <Label Text="{l:T 'All'}" Style="{StaticResource OutlineButtonText}" FontSize="{StaticResource FontUi}" />
                     </controls:Pressable>
                     <controls:Pressable x:Name="SelectSecond" Grid.Column="3" Style="{StaticResource SmallButton}">
                         <Label x:Name="SelectSecondText" Style="{StaticResource OutlineButtonText}" FontSize="{StaticResource FontUi}" />

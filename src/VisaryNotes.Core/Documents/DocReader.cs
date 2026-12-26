@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using static VisaryNotes.Core.Documents.LittleEndian;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -24,14 +25,14 @@ public static class DocReader
     {
         var bytes = ReadLimits.ReadAll(stream);
         var cfb = new CompoundFile(bytes);
-        var word = cfb.Stream("WordDocument") ?? throw new DocumentReadException("This file has no Word text stream, so it is not a Word .doc file.");
+        var word = cfb.Stream("WordDocument") ?? throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         if (word.Length < 0x200 || BinaryPrimitives.ReadUInt16LittleEndian(word) != 0xA5EC)
-            throw new DocumentReadException("This .doc file has an unknown header.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
 
         var flags = BinaryPrimitives.ReadUInt16LittleEndian(word.AsSpan(0x0A));
         if ((flags & 0x0100) != 0)
-            throw new DocumentReadException("This .doc file is password protected.");
-        var table = cfb.Stream((flags & 0x0200) != 0 ? "1Table" : "0Table") ?? throw new DocumentReadException("This .doc file has no table stream.");
+            throw new DocumentReadException(T("This file is password protected. Ask the sender for a copy without a password."));
+        var table = cfb.Stream((flags & 0x0200) != 0 ? "1Table" : "0Table") ?? throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
 
         // FibBase is 32 bytes, then the counted arrays fibRgW, fibRgLw and fibRgFcLcb ([MS-DOC] 2.5.1).
         var pos = 32;
@@ -43,7 +44,7 @@ public static class DocReader
         var cbRgFcLcb = U16(word, pos);
         var rgFcLcb = pos + 2;
         if (cbRgFcLcb < 34)
-            throw new DocumentReadException("This .doc file is from a Word version older than Word 97.");
+            throw new DocumentReadException(T("This .doc file is from a Word version older than Word 97."));
 
         var ccpText = I32(word, rgLw + 3 * 4);
         (int Fc, int Lcb) Pair(int index) => (I32(word, rgFcLcb + index * 8), I32(word, rgFcLcb + index * 8 + 4));
@@ -54,25 +55,25 @@ public static class DocReader
 
         var doc = new Document { Format = DocumentFormat.Doc, Title = Path.GetFileNameWithoutExtension(fileName), Page = PageSetup.A4 };
         Build(doc, word, pieces, Math.Max(0, ccpText), chars, paras);
-        doc.Warnings.Add("Older Word .doc files show their text, headings, bold and italic. Images and the exact page layout are not shown.");
+        doc.Warnings.Add(T("Older Word .doc files show their text, headings, bold and italic. Images and the exact page layout are not shown."));
         return doc;
     }
 
     private static List<Piece> ReadPieces(byte[] table, (int Fc, int Lcb) clx)
     {
         if (clx.Fc < 0 || clx.Lcb <= 0 || clx.Fc + clx.Lcb > table.Length)
-            throw new DocumentReadException("The .doc piece table is missing or damaged.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var p = clx.Fc;
         var end = clx.Fc + clx.Lcb;
         // Skip RgPrc entries (0x01, size, data) until the Pcdt (0x02).
         while (p < end && table[p] == 0x01)
             p += 3 + U16(table, p + 1);
         if (p >= end || table[p] != 0x02)
-            throw new DocumentReadException("The .doc piece table is damaged.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var lcb = I32(table, p + 1);
         var plc = p + 5;
         if (lcb < 4 || plc + lcb > table.Length)
-            throw new DocumentReadException("The .doc piece table is damaged.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var n = (lcb - 4) / 12;
         var pieces = new List<Piece>(n);
         for (var i = 0; i < n; i++)

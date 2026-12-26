@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -23,7 +24,7 @@ public static class XlsxReader
         var main = package.MainPart("xl/workbook.xml");
         var workbook = package.Xml(main);
         if (workbook?.Name != S + "workbook")
-            throw new DocumentReadException("This file has no workbook, so it is not a valid .xlsx.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var rels = package.Relationships(main);
         var theme = new ThemeColours(package.Xml(rels.Values.FirstOrDefault(r => r.Type.EndsWith("/theme", StringComparison.Ordinal))?.Target));
         var styles = ReadStyles(package.Xml(rels.Values.FirstOrDefault(r => r.Type.EndsWith("/styles", StringComparison.Ordinal))?.Target), theme);
@@ -51,7 +52,7 @@ public static class XlsxReader
             {
                 // The rows before the damage are fine.
                 sheet.Finish([]);
-                doc.Warnings.Add($"Part of the sheet {sheet.Name} is damaged and is not shown");
+                doc.Warnings.Add(T("Part of the sheet {0} is damaged and is not shown", sheet.Name));
             }
             doc.Sheets.Add(sheet);
         }

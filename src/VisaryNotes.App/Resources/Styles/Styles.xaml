@@ -63,7 +63,7 @@
         <Setter Property="FontSize" Value="{StaticResource FontUi}" />
     </Style>
 
-    <Style x:Key="Badge" TargetType="Border">
+    <Style x:Key="BadgeBox" TargetType="Border">
         <Setter Property="WidthRequest" Value="{StaticResource Badge}" />
         <Setter Property="HeightRequest" Value="{StaticResource Badge}" />
         <Setter Property="StrokeThickness" Value="1.5" />
@@ -107,6 +107,11 @@
 
     <Style TargetType="CollectionView">
         <Setter Property="BackgroundColor" Value="Transparent" />
+    </Style>
+
+    <!-- No outline unless a style asks for one. Set here and not in the control, where it would win over every style. -->
+    <Style TargetType="controls:Pressable">
+        <Setter Property="StrokeThickness" Value="0" />
     </Style>
 
     <!-- Square cornered outlined button (2dp ink, r-1) used for small secondary actions. -->

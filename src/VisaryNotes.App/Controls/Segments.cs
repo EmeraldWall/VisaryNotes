@@ -1,6 +1,7 @@
 using Microsoft.Maui.Controls.Shapes;
 using VisaryNotes.App.Services;
 using VisaryNotes.Core.Theming;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Controls;
 
@@ -82,7 +83,7 @@ public sealed class Segments : Grid
             _items[i].Box.Stroke = new SolidColorBrush(ink);
             _items[i].Box.Background = new SolidColorBrush(on ? ink : paper);
             _items[i].Text.TextColor = on ? paper : ink;
-            SemanticProperties.SetDescription(_items[i].Box, on ? $"{_items[i].Text.Text}, selected" : _items[i].Text.Text);
+            SemanticProperties.SetDescription(_items[i].Box, on ? _items[i].Text.Text + ", " + T("selected") : _items[i].Text.Text);
         }
     }
 }

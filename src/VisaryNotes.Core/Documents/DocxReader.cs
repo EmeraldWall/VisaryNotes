@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -43,14 +44,14 @@ public sealed class DocxReader
     private Document Build()
     {
         var mainPath = _package.MainPart("word/document.xml");
-        var main = _package.Xml(mainPath) ?? throw new DocumentReadException("This file has no document body, so it is not a valid .docx.");
+        var main = _package.Xml(mainPath) ?? throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var dir = OfficePackage.Folder(mainPath);
         _rels = _package.Relationships(mainPath);
         ReadStyles(_package.Xml(dir + "styles.xml"));
         ReadNumbering(_package.Xml(dir + "numbering.xml"));
         (_doc.Title, _doc.Author) = _package.Properties();
 
-        var body = main.Element(W + "body") ?? throw new DocumentReadException("This document has no body.");
+        var body = main.Element(W + "body") ?? throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         ReadBlocks(body, _doc.Blocks, 0);
         ReadSection(body.Element(W + "sectPr") ?? body.Descendants(W + "sectPr").LastOrDefault());
         return _doc;
@@ -132,7 +133,7 @@ public sealed class DocxReader
     private void ReadBlocks(XElement parent, List<Block> into, int depth)
     {
         if (depth > ReadLimits.MaxNestingDepth)
-            throw new DocumentReadException("The document is nested too deeply.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
 
         // Open lists by level, so consecutive list paragraphs gather into one nested list.
         var lists = new List<(ListBlock List, string NumId)>();
@@ -378,7 +379,7 @@ public sealed class DocxReader
         var mime = OdtReader.DetectImageMime(data);
         if (data is null || mime is null)
         {
-            _doc.Warnings.Add("An image in an unsupported format was skipped.");
+            _doc.Warnings.Add(T("An image in an unsupported format was skipped."));
             return;
         }
         images.Add(new ImageBlock(data, mime, alt) { WidthMm = widthMm });
