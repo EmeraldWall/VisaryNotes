@@ -14,6 +14,7 @@ public static class WebFiles
     {
         WebViewHandler.Mapper.AppendToMapping("VisaryFiles", (handler, _) =>
         {
+            handler.PlatformView.DefaultFocusHighlightEnabled = false;
             var settings = handler.PlatformView.Settings;
             settings.AllowFileAccess = true;
             // Never shrink a page to fit content wider than the screen; the page wraps instead.
