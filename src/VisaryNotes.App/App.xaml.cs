@@ -40,16 +40,21 @@ public partial class App : Application
     public static async Task OpenIncomingAsync(IReadOnlyList<IncomingFile> files)
     {
         await WhenShellReadyAsync();
+        await MainThread.InvokeOnMainThreadAsync(() => TakeInAsync(files, fromOtherApp: true));
+    }
+
+    /// <summary>Takes files into the Library and opens the file, or lists them when there are several.</summary>
+    public static async Task TakeInAsync(IReadOnlyList<IncomingFile> files, bool fromOtherApp = false)
+    {
         var import = Service<DocumentService>().ImportAsync(files);
         // Most files open before anyone could read this.
-        if (await Task.WhenAny(import, Task.Delay(700)) != import)
-            await MainThread.InvokeOnMainThreadAsync(() => { _ = Shell.Current.CurrentPage is ContentPage page ? Notice.ShowAsync(page, T("Opening the file")) : null; });
-        var result = await import;
-        await MainThread.InvokeOnMainThreadAsync(() => ShowImportedAsync(result, fromOtherApp: true));
+        if (await Task.WhenAny(import, Task.Delay(500)) != import && Shell.Current.CurrentPage is ContentPage page)
+            _ = Notice.ShowAsync(page, N(files.Count, "Opening the file", "Adding {0} files"), above: (page as LibraryPage)?.NoticeAnchor, until: import);
+        await ShowImportedAsync(await import, fromOtherApp);
     }
 
     /// <summary>One new file opens; several are listed in the Library. Files that could not be read are named with the reason.</summary>
-    public static async Task ShowImportedAsync(ImportResult result, bool fromOtherApp = false)
+    private static async Task ShowImportedAsync(ImportResult result, bool fromOtherApp = false)
     {
         if (result.Added.Count == 1 && result.Failed.Count == 0)
         {
@@ -95,8 +100,8 @@ public partial class App : Application
                     await Shell.Current.GoToAsync("editor?template=checklist");
                     break;
                 case "open_file":
-                    if (await Service<DocumentService>().PickAsync() is { } result)
-                        await ShowImportedAsync(result);
+                    if (await Service<DocumentService>().PickAsync() is { Count: > 0 } files)
+                        await TakeInAsync(files);
                     break;
                 case var open when open.StartsWith("open_note:", StringComparison.Ordinal) && int.TryParse(open["open_note:".Length..], out var noteId):
                     await Shell.Current.GoToAsync($"editor?note={noteId}&mode=view");

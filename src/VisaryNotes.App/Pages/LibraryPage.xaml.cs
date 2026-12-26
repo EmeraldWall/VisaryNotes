@@ -245,8 +245,8 @@ public partial class LibraryPage : ContentPage
     {
         try
         {
-            if (await _docs.PickAsync() is { } result)
-                await App.ShowImportedAsync(result);
+            if (await _docs.PickAsync() is { Count: > 0 } files)
+                await App.TakeInAsync(files);
         }
         catch (Exception ex)
         {

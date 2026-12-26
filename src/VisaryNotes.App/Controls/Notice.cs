@@ -14,7 +14,7 @@ public static class Notice
 {
     private static readonly Dictionary<Page, View> Shown = new();
 
-    public static async Task ShowAsync(ContentPage page, string message, string? action = null, Func<Task>? run = null, View? above = null)
+    public static async Task ShowAsync(ContentPage page, string message, string? action = null, Func<Task>? run = null, View? above = null, Task? until = null)
     {
         if (page.Content is not Grid root)
             return;
@@ -28,7 +28,7 @@ public static class Notice
         {
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
             ColumnSpacing = ThemeCatalog.Token("space", "sp-2"),
-            Padding = new Thickness(space, 0, action is null ? space : 0, 0),
+            Padding = new Thickness(space, ThemeCatalog.Token("space", "sp-2"), action is null ? space : 0, ThemeCatalog.Token("space", "sp-2")),
             MinimumHeightRequest = ThemeCatalog.Token("size", "h-control")
         };
         row.Add(new Label
@@ -39,7 +39,7 @@ public static class Notice
             FontSize = (double)Application.Current!.Resources["FontUi"],
             VerticalTextAlignment = TextAlignment.Center,
             LineBreakMode = LineBreakMode.WordWrap,
-            MaxLines = 2
+            MaxLines = 5
         });
 
         var bar = new Border
@@ -94,8 +94,8 @@ public static class Notice
         root.Add(bar);
         Shown[page] = bar;
         await bar.FadeToAsync(1, 140);
-        // Longer when there is something to press or a sentence to read.
-        await Task.Delay(action is null && message.Length < 40 ? 3000 : 6000);
+        // Until the work is done when the message is about work. Longer when there is something to press or a sentence to read.
+        await (until is null ? Task.Delay(action is null && message.Length < 40 ? 3000 : 6000) : Task.WhenAny(until));
         await Hide();
     }
 }

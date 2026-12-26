@@ -104,6 +104,8 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         ModeBar.IsVisible = !pagesOnly && !textOnly;
         FileName.Text = entry.DisplayName;
         _docs.Changed += OnNamesChanged;
+        WebRestart.Restarted += OnWebRestarted;
+        WebRestart.GaveUp += OnWebGaveUp;
         PublishToWidget();
         BuildPill();
         await RenderAsync();
@@ -174,6 +176,8 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         _render++;
         _findCancel?.Cancel();
         _docs.Changed -= OnNamesChanged;
+        WebRestart.Restarted -= OnWebRestarted;
+        WebRestart.GaveUp -= OnWebGaveUp;
         ClosePages();
         _opened?.Document.Dispose();
         _opened = null;
@@ -209,6 +213,19 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         _wanted = (0, -1);
         Web.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
         ShowProgress();
+    }
+
+    /// <summary>Android ended the process that draws the page. The page is loaded again at the place it was.</summary>
+    private async void OnWebRestarted(WebView web)
+    {
+        if (web == Web)
+            await RenderAsync();
+    }
+
+    private async void OnWebGaveUp(WebView web)
+    {
+        if (web == Web)
+            await LeaveAsync(T("This file could not be opened"), T("This file is too large to open on a phone."));
     }
 
     private void ShowProgress() =>

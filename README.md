@@ -6,7 +6,7 @@ VisaryNotes is a document reader and notebook for Android. Open a file from any 
 
 ## Read any document
 
-* Opens PDF, Word (DOCX and DOC), Excel (XLSX and XLS), PowerPoint (PPTX and PPT), OpenDocument, RTF, CSV, Markdown and plain text files.
+* Opens PDF, Word (DOCX and DOC), Excel (XLSX and XLS), PowerPoint (PPTX and PPT), OpenDocument text (ODT), RTF, CSV, Markdown and plain text files.
 * **Reading view** fits the text to your phone. **Original view** shows the pages as they were made.
 * Wide tables turn into cards, one for each row, so you never lose track of which column you are in.
 * Opens password protected PDFs when you have the password. The password is never stored.

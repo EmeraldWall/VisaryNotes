@@ -26,7 +26,7 @@ public static class ReadLimits
 }
 
 /// <summary>The file is fine but of a kind the app does not read, such as a video or an app.</summary>
-public sealed class UnsupportedDocumentException() : DocumentReadException(T("VisaryNotes cannot open this kind of file. It opens Word, Excel, PowerPoint, PDF, OpenDocument, RTF, CSV, Markdown and text files."));
+public sealed class UnsupportedDocumentException() : DocumentReadException(T("VisaryNotes cannot open this kind of file. It opens Word, Excel, PowerPoint, PDF, ODT, RTF, CSV, Markdown and text files."));
 
 /// <summary>The file needs a password, or the one given was wrong.</summary>
 public sealed class PasswordNeededException() : DocumentReadException(T("This file is password protected."));

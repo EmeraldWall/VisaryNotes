@@ -123,6 +123,18 @@ public class KeptFileTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_deleted_file_leaves_none_of_its_text_behind()
+    {
+        var doc = await Open("a.pdf");
+        await _repo.IndexDocumentAsync(doc.Id, "", "the gate closes at ten");
+        await _repo.RemoveFromLibraryAsync(doc.Id);
+        await _repo.ForgetTextAsync(doc.Id);
+        await Open("a.pdf");
+        Assert.Empty(await _repo.SearchAsync("gate"));
+        Assert.Single(await _repo.DocumentsToIndexAsync());
+    }
+
+    [Fact]
     public async Task A_quote_links_to_its_passage_and_a_removed_highlight_comes_back_under_the_same_number()
     {
         var doc = await Open("b.pdf");

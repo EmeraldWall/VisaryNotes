@@ -259,7 +259,7 @@
   "Unpin": "पिन हटाएँ",
   "Untitled task": "बिना नाम का काम",
   "View": "देखें",
-  "VisaryNotes cannot open this kind of file. It opens Word, Excel, PowerPoint, PDF, OpenDocument, RTF, CSV, Markdown and text files.": "VisaryNotes इस तरह की फ़ाइल नहीं खोल सकता। यह Word, Excel, PowerPoint, PDF, OpenDocument, RTF, CSV, Markdown और टेक्स्ट फ़ाइलें खोलता है।",
+  "VisaryNotes cannot open this kind of file. It opens Word, Excel, PowerPoint, PDF, ODT, RTF, CSV, Markdown and text files.": "VisaryNotes इस तरह की फ़ाइल नहीं खोल सकता। यह Word, Excel, PowerPoint, PDF, ODT, RTF, CSV, Markdown और टेक्स्ट फ़ाइलें खोलता है।",
   "VisaryNotes {0} by VISHVPlus.": "VisaryNotes {0}, VISHVPlus की ओर से।",
   "Web page (.html)": "वेब पेज (.html)",
   "What needs doing": "क्या करना है",
@@ -290,5 +290,6 @@
   "{0} selected": "{0} चुने गए",
   "{0} were already on this phone.": "{0} पहले से इस फ़ोन में थे।",
   "{0} words": "{0} शब्द",
-  "{0}% read": "{0}% पढ़ा"
+  "{0}% read": "{0}% पढ़ा",
+  "Adding {0} files": "{0} फ़ाइलें जोड़ी जा रही हैं"
 }

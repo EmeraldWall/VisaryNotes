@@ -7,6 +7,9 @@
 		android:enableOnBackInvokedCallback="false" android:icon="@mipmap/vn_icon" android:roundIcon="@mipmap/vn_icon" android:supportsRtl="true"></application>
 	<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 	<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+	<!-- Asked for by a library, for a feature the app does not use. -->
+	<uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+	<uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
 	<!-- Task reminders. Exact times only when the user allows them. -->
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
