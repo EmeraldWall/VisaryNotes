@@ -25,6 +25,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     private readonly ThemeService _themes;
     private readonly WebChrome _chromeSync;
     private OpenedDocument? _opened;
+    private bool _closed;
     private IReadOnlyList<HighlightMark> _marks = [];
     private ViewMode _mode = ViewMode.Reading;
     private double _progress;
@@ -82,24 +83,32 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         _goToMatch = Value("find");
         _backToApp = Value("back") == "app";
 
+        OpenedDocument? opened;
         try
         {
             FileName.Text = (await _repo.GetDocumentAsync(id))?.DisplayName ?? "";
-            _opened = await OpenAsync(id);
+            opened = await OpenAsync(id);
+            if (opened is null)
+                return;
+            _marks = await _repo.GetHighlightsAsync(opened.Entry.Id);
         }
         catch (Exception ex)
         {
             await LeaveAsync(T("This file could not be opened"), DocumentService.Reason(ex));
             return;
         }
-        if (_opened is null)
+        if (_closed)
+        {
+            // The user went back before the file was open.
+            opened.Document.Dispose();
             return;
+        }
 
-        var (entry, doc) = (_opened.Entry, _opened.Document);
+        _opened = opened;
+        var (entry, doc) = (opened.Entry, opened.Document);
         _progress = entry.Progress;
-        _marks = await _repo.GetHighlightsAsync(entry.Id);
         var pagesOnly = !doc.HasText;
-        var textOnly = !doc.HasOriginal || _opened.Password is not null && !CanDrawLocked;
+        var textOnly = !doc.HasOriginal || opened.Password is not null && !CanDrawLocked;
         _mode = pagesOnly ? ViewMode.Original : textOnly ? ViewMode.Reading : (ViewMode)entry.ViewMode;
         Modes.SetItems(doc.IsSheet ? [T("Cards"), T("Table")] : doc.IsSlides ? [T("Text"), T("Slides")] : [T("Reading"), T("Original")], (int)_mode);
         ModeBar.IsVisible = !pagesOnly && !textOnly;
@@ -140,7 +149,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
                     password: true);
                 if (password is null)
                 {
-                    await Shell.Current.GoToAsync("..");
+                    await Go.BackAsync(this);
                     return null;
                 }
             }
@@ -156,15 +165,17 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
 
     private async Task LeaveAsync(string title, string message)
     {
+        if (_closed)
+            return;
         await BottomSheet.AlertAsync(this, title, message);
-        await Shell.Current.GoToAsync("..");
+        await Go.BackAsync(this);
     }
 
     private async void OnNamesChanged()
     {
-        if (_opened is null || await _repo.GetDocumentAsync(_opened.Entry.Id) is not { } now)
+        if (_opened is not { } opened || await _repo.GetDocumentAsync(opened.Entry.Id) is not { } now)
             return;
-        _opened.Entry.DisplayName = now.DisplayName;
+        opened.Entry.DisplayName = now.DisplayName;
         FileName.Text = now.DisplayName;
     }
 
@@ -183,6 +194,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     /// <summary>Gives back what an open file holds: a PDF keeps all of itself in memory.</summary>
     private void Close()
     {
+        _closed = true;
         _render++;
         _findCancel?.Cancel();
         _docs.Changed -= OnNamesChanged;
@@ -197,7 +209,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     {
         Pill.SetActions(
         [
-            new PillAction(Icons.Back, T("Back to Library"), () => Shell.Current.GoToAsync("..")),
+            new PillAction(Icons.Back, T("Back to Library"), () => Go.BackAsync(this)),
             new PillAction(Icons.Notes, _marks.Count > 0 ? T("Notes ({0})", _marks.Count) : T("Notes"), ShowLinkedNoteAsync, IsPrimary: true),
             new PillAction(Icons.More, T("More reading tools"), MoreAsync)
         ]);
@@ -210,7 +222,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     {
         if (_opened is null)
             return;
-        _render++;
+        var render = ++_render;
         // The page reserves the bars' space from the first frame (sizes from the design tokens); the
         // WebChrome sync refines it. Text also follows Android's system font size.
         var pillRow = ThemeCatalog.Token("space", "sp-3") + ThemeCatalog.Token("size", "h-control") + 2 * ThemeCatalog.Token("space", "sp-1");
@@ -218,7 +230,18 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         var settings = new ReaderSettings(_themes.Current, _settings.ReadingFontSize * SystemFontScale(),
             TopInsetPx: ThemeCatalog.Token("size", "h-strip"), BottomInsetPx: pillRow + modeBar);
         var (doc, mode, marks) = (_opened.Document, _mode, _marks);
-        var html = await Task.Run(() => doc.Html(mode, settings, marks));
+        string html;
+        try
+        {
+            html = await Task.Run(() => doc.Html(mode, settings, marks));
+        }
+        catch (Exception) when (render != _render)
+        {
+            // The reader left, or chose the other view, while this one was being made.
+            return;
+        }
+        if (render != _render)
+            return;
         _pageReady = false;
         _sent.Clear();
         _wanted = (0, -1);
@@ -381,12 +404,18 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     /// <summary>A PDF page as Android draws it, or null when it cannot. The page's text can still be read then.</summary>
     private async Task<string?> DrawPageAsync(int n)
     {
-        if (_drawFailed || _opened is null)
+        if (_drawFailed || _opened is not { } opened)
             return null;
         try
         {
-            _pages ??= await Task.Run(() => new Platforms.Android.PdfPages(_opened.Entry.Uri, _opened.Password));
-            if (await _pages.DrawAsync(n, CancellationToken.None) is { } url)
+            var pages = _pages ??= await Task.Run(() => new Platforms.Android.PdfPages(opened.Entry.Uri, opened.Password));
+            if (_closed)
+            {
+                ClosePages();
+                return null;
+            }
+            var url = await pages.DrawAsync(n, CancellationToken.None);
+            if (url is not null || _closed)
                 return url;
         }
         catch (Exception ex) when (ex is Java.Lang.Throwable or IOException)
@@ -544,7 +573,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
                 {
                     if (document != _opened?.Entry.Id)
                     {
-                        await Shell.Current.GoToAsync($"reader?doc={document}&hl={highlight}");
+                        await Go.ToAsync($"reader?doc={document}&hl={highlight}");
                         return;
                     }
                     ShowSheet(false);
@@ -590,7 +619,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     private async Task OpenLinkedNoteAsync()
     {
         if (_opened is not null && await _repo.GetLinkedNoteAsync(_opened.Entry.Id) is { } note)
-            await Shell.Current.GoToAsync($"editor?note={note.Id}");
+            await Go.ToAsync($"editor?note={note.Id}");
     }
 
     private static double SystemFontScale()

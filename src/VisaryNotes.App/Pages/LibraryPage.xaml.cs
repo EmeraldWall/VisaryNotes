@@ -95,13 +95,13 @@ public partial class LibraryPage : ContentPage
         InitializeComponent();
 
         SettingsButton.Content = Icons.Make(Icons.Settings);
-        SettingsButton.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await Shell.Current.GoToAsync("settings")) });
+        SettingsButton.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await Go.ToAsync("settings")) });
         CancelSearch.Content = Icons.Make(Icons.Close);
         CancelSearch.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await SetSearching(false)) });
         ContinueRow.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () =>
         {
             if (_continueId is { } id)
-                await Shell.Current.GoToAsync($"reader?doc={id}");
+                await Go.ToAsync($"reader?doc={id}");
         }) });
 
         Filters.SetItems(_tabs.Select(t => t.Label).ToList(), 0);
@@ -158,7 +158,7 @@ public partial class LibraryPage : ContentPage
             new PillAction(Icons.Folder, T("Open file"), OpenFileAsync),
             _filter == LibraryFilter.Tasks
                 ? new PillAction(Icons.Plus, T("New task"), NewTaskAsync, IsPrimary: true)
-                : new PillAction(Icons.Plus, T("New note"), () => Shell.Current.GoToAsync("editor"), IsPrimary: true),
+                : new PillAction(Icons.Plus, T("New note"), () => Go.ToAsync("editor"), IsPrimary: true),
             new PillAction(Icons.Search, T("Search"), () => SetSearching(true))
         ]);
     }
@@ -274,7 +274,7 @@ public partial class LibraryPage : ContentPage
             await TrashActionsAsync(row.Item);
             return;
         }
-        await Shell.Current.GoToAsync(Route(row.Item));
+        await Go.ToAsync(Route(row.Item));
     }
 
     /// <summary>Notes open to read; Edit is one tap away. A new note opens to write.</summary>
@@ -316,8 +316,8 @@ public partial class LibraryPage : ContentPage
             return;
         }
         await BottomSheet.MenuAsync(this, item.Title, item.IsDocument ? item.Snippet : null,
-            new SheetOption(T("Open"), () => Shell.Current.GoToAsync(Route(item))),
-            item.IsDocument ? null : new SheetOption(T("Edit"), () => Shell.Current.GoToAsync($"editor?note={item.Id}")),
+            new SheetOption(T("Open"), () => Go.ToAsync(Route(item))),
+            item.IsDocument ? null : new SheetOption(T("Edit"), () => Go.ToAsync($"editor?note={item.Id}")),
             new SheetOption(T("Rename"), () => RenameAsync(item)),
             item.IsDocument ? new SheetOption(T("Share file"), () => ShareAsync(item)) : new SheetOption(item.Pinned ? T("Unpin") : T("Pin to top"), async () =>
             {
@@ -393,7 +393,7 @@ public partial class LibraryPage : ContentPage
                 await ReminderService.RescheduleAsync();
                 await LoadAsync();
             }),
-            new SheetOption(T("Open note"), () => Shell.Current.GoToAsync($"editor?note={item.Id}&mode=view")));
+            new SheetOption(T("Open note"), () => Go.ToAsync($"editor?note={item.Id}&mode=view")));
     }
 
     private Task TrashActionsAsync(LibraryItem item) =>

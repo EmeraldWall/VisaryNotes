@@ -58,7 +58,7 @@ public sealed class ThemeService
     }
 
     /// <summary>Bars stay faintly translucent; text under them shows at most this faintly (tools/design/contrast.py).</summary>
-    public const float BarAlpha = 0.94f;
+    public const float BarAlpha = 0.97f;
 
     public static Color C(string hex) => Color.FromArgb(hex);
 

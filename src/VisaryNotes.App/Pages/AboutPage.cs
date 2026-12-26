@@ -29,7 +29,7 @@ public sealed class AboutPage : ContentPage, IQueryAttributable
         var dock = new Grid { VerticalOptions = LayoutOptions.End, Padding = (Thickness)Application.Current!.Resources["InsetPillRow"], Children = { pill } };
         Content = new Grid { Children = { _web, dock } };
         new WebChrome(_web, () => null, () => dock).Track(dock, pill);
-        pill.SetActions([new PillAction(Icons.Back, T("Back"), () => Shell.Current.GoToAsync(".."), IsPrimary: true)]);
+        pill.SetActions([new PillAction(Icons.Back, T("Back"), () => Go.BackAsync(this), IsPrimary: true)]);
     }
 
     public async void ApplyQueryAttributes(IDictionary<string, object> query)

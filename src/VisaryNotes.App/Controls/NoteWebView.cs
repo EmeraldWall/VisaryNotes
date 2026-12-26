@@ -29,7 +29,7 @@ public static class NoteWebView
             }
             else if (DocumentLink.TryParse(e.Url, out var document, out var highlight))
             {
-                await (onDocument ?? ((d, h) => Shell.Current.GoToAsync($"reader?doc={d}&hl={h}")))(document, highlight);
+                await (onDocument ?? ((d, h) => Go.ToAsync($"reader?doc={d}&hl={h}")))(document, highlight);
             }
             else
             {

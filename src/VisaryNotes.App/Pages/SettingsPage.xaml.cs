@@ -9,6 +9,7 @@ namespace VisaryNotes.App.Pages;
 
 public partial class SettingsPage : ContentPage
 {
+    private Window? _window;
     private readonly SettingsService _settings;
     private readonly ThemeService _themes;
     private readonly DocumentService _docs;
@@ -64,8 +65,8 @@ public partial class SettingsPage : ContentPage
         OnTap(ImportRow, ImportAsync);
         OnTap(CleanRow, CleanUpAsync);
         OnTap(ReminderRow, () => { ReminderService.OpenExactTimesSettings(); return Task.CompletedTask; });
-        OnTap(PrivacyRow, () => Shell.Current.GoToAsync("about?page=privacy"));
-        OnTap(LicencesRow, () => Shell.Current.GoToAsync("about?page=licences"));
+        OnTap(PrivacyRow, () => Go.ToAsync("about?page=privacy"));
+        OnTap(LicencesRow, () => Go.ToAsync("about?page=licences"));
         var taken = StartTime.Taken is { } t ? " " + T("It opened in {0} seconds.", t.TotalSeconds.ToString("0.0", Culture)) : "";
         Version.Text = T("VisaryNotes {0} by VISHVPlus.", AppInfo.VersionString) + $" .NET {Environment.Version.Major}." + taken;
         Pill.HandChanged += (_, hand) => Hands.Selected = (int)hand;
@@ -77,17 +78,25 @@ public partial class SettingsPage : ContentPage
         {
             ShowReminderStatus();
             _ = ShowStorageAsync();
-            if (Window is { } window)
-                window.Resumed += (_, _) => ShowReminderStatus();
+            _window = Window;
+            if (_window is not null)
+                _window.Resumed += OnResumed;
+        };
+        Unloaded += (_, _) =>
+        {
+            if (_window is not null)
+                _window.Resumed -= OnResumed;
         };
     }
+
+    private void OnResumed(object? sender, EventArgs e) => ShowReminderStatus();
 
     private void ShowReminderStatus() => ReminderStatus.Text = ReminderService.ExactTimes
         ? T("On. Task reminders arrive on the minute.")
         : T("Off. Android may delay reminders by a few minutes while the phone is idle. Tap to allow exact times.");
 
     private void BuildPill() =>
-        Pill.SetActions([new PillAction(Icons.Back, T("Back to Library"), () => Shell.Current.GoToAsync(".."), IsPrimary: true)]);
+        Pill.SetActions([new PillAction(Icons.Back, T("Back to Library"), () => Go.BackAsync(this), IsPrimary: true)]);
 
     private void BuildThemes()
     {
