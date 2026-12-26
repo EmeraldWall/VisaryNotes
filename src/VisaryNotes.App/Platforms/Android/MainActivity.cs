@@ -55,6 +55,18 @@ public class MainActivity : MauiAppCompatActivity
         HandleIntent(intent);
     }
 
+    /// <summary>
+    /// Back is handed to the page on screen here, for the button and the gesture alike. MAUI does this through a callback
+    /// that is not in effect after another screen, such as the file picker, was in front, and Back then left the app.
+    /// </summary>
+#pragma warning disable CA1422, CS0672 // Still called, because the manifest keeps the app on this way of handling Back.
+    public override void OnBackPressed()
+    {
+        if (Shell.Current?.SendBackButtonPressed() != true)
+            base.OnBackPressed();
+    }
+#pragma warning restore CA1422, CS0672
+
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);

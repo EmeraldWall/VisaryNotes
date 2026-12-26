@@ -21,8 +21,6 @@ public static class SafeInsets
             if (view is not ContentPage page || handler.PlatformView.Tag is Guard)
                 return;
             handler.PlatformView.Tag = new Guard(page, handler.PlatformView);
-            // With a keyboard connected, Android tints whatever has focus. The page itself is never a useful place for it.
-            handler.PlatformView.DefaultFocusHighlightEnabled = false;
         });
     }
 
@@ -47,6 +45,10 @@ public static class SafeInsets
 
         public void OnViewAttachedToWindow(AView? v)
         {
+            // With a keyboard connected, Android tints whatever has focus. A whole page is never a useful place for that;
+            // the buttons and rows on it keep the tint.
+            for (AView? around = _view; around is not null; around = around.Parent as AView)
+                around.DefaultFocusHighlightEnabled = false;
             _observer = _view.RootView?.ViewTreeObserver;
             _observer?.AddOnGlobalLayoutListener(this);
             OnGlobalLayout();
@@ -74,14 +76,17 @@ public static class SafeInsets
             if (insets.GetInsets(WindowInsetsCompat.Type.SystemBars() | WindowInsetsCompat.Type.DisplayCutout()) is not { } bars
                 || insets.GetInsets(WindowInsetsCompat.Type.Ime()) is not { } ime)
                 return;
-            var at = new int[2];
+            // Measured from the window's own root view. When the keyboard opens over a field, Android first pushes the
+            // whole window up to show it, and the page would seem to stand under the status bar.
+            var (at, origin) = (new int[2], new int[2]);
             content.GetLocationInWindow(at);
+            window.GetLocationInWindow(origin);
             // Padding does not move the layout's own edges, so this measurement is stable once applied.
             // Only the top and bottom edges are guarded: those hold the bars and the keyboard. Side insets are
             // left to the system, because a page slides sideways while it opens.
             var density = content.Resources?.DisplayMetrics?.Density ?? 1;
-            var top = at[1];
-            var bottom = at[1] + content.Height;
+            var top = at[1] - origin[1];
+            var bottom = top + content.Height;
 
             var need = new Thickness(
                 0,
