@@ -21,16 +21,20 @@ public static class SafeInsets
             if (view is not ContentPage page || handler.PlatformView.Tag is Guard)
                 return;
             handler.PlatformView.Tag = new Guard(page, handler.PlatformView);
+            // With a keyboard connected, Android tints whatever has focus. The page itself is never a useful place for it.
+            handler.PlatformView.DefaultFocusHighlightEnabled = false;
         });
     }
 
     private sealed class Guard : Java.Lang.Object, AView.IOnAttachStateChangeListener, global::Android.Views.ViewTreeObserver.IOnGlobalLayoutListener
     {
+        private const int SettleMs = 200;
         private readonly WeakReference<ContentPage> _page;
         private readonly AView _view;
         private global::Android.Views.ViewTreeObserver? _observer;
         private Thickness _applied;
         private Thickness? _base;
+        private (Thickness Need, long At)? _asked;
 
         public Guard(ContentPage page, AView view)
         {
@@ -86,7 +90,25 @@ public static class SafeInsets
                 Math.Max(0, bottom - (window.Height - Math.Max(bars.Bottom, ime.Bottom))) / density);
 
             if (Near(need, _applied))
+            {
+                _asked = null;
                 return;
+            }
+            // MAUI may be about to do the same. Space is added only when it is still missing a moment later; without
+            // the wait both add it, and the page jumps when it first shows. Space no longer needed goes at once.
+            if (need.Top > _applied.Top + 0.5 || need.Bottom > _applied.Bottom + 0.5)
+            {
+                var now = Environment.TickCount64;
+                if (_asked is not { } asked || !Near(asked.Need, need))
+                {
+                    _asked = (need, now);
+                    _view.PostDelayed(OnGlobalLayout, SettleMs);
+                    return;
+                }
+                if (now - asked.At < SettleMs)
+                    return;
+            }
+            _asked = null;
             _base ??= root.Padding;
             _applied = need;
             var b = _base.Value;

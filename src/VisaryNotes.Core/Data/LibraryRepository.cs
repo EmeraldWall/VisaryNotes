@@ -257,6 +257,14 @@ public sealed class LibraryRepository
         return gone.Where(d => d.RemovedAt is { } at && at < before).ToList();
     }
 
+    /// <summary>Deletes the text kept for search once a document's file is gone. Opening the file again makes it searchable again.</summary>
+    public async Task ForgetTextAsync(int documentId)
+    {
+        await InitAsync().ConfigureAwait(false);
+        await _db.ExecuteAsync("DELETE FROM doc_search WHERE rowid = ?", documentId).ConfigureAwait(false);
+        await _db.ExecuteAsync("UPDATE documents SET Indexed = 0 WHERE Id = ?", documentId).ConfigureAwait(false);
+    }
+
     public async Task SetProgressAsync(int documentId, double progress, int viewMode)
     {
         await InitAsync().ConfigureAwait(false);
@@ -264,12 +272,12 @@ public sealed class LibraryRepository
         await _db.ExecuteAsync("UPDATE documents SET Progress = ?, ViewMode = ? WHERE Id = ?", Math.Clamp(progress, 0, 1), viewMode, documentId).ConfigureAwait(false);
     }
 
-    /// <summary>The most recently opened Library document that is not finished.</summary>
+    /// <summary>The most recently opened Library document that was started and is not finished.</summary>
     public async Task<DocumentEntry?> GetContinueReadingAsync()
     {
         await InitAsync().ConfigureAwait(false);
         return await _db.Table<DocumentEntry>()
-            .Where(d => d.InLibrary && d.Progress < 0.98)
+            .Where(d => d.InLibrary && d.Progress > 0 && d.Progress < 0.98)
             .OrderByDescending(d => d.LastOpenedAt)
             .FirstOrDefaultAsync().ConfigureAwait(false);
     }

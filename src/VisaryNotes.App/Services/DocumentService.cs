@@ -54,12 +54,17 @@ public sealed class DocumentService
     /// <summary>Raised on the main thread when the list of documents or a name in it changed.</summary>
     public event Action? Changed;
 
-    public async Task<ImportResult?> PickAsync()
+    public async Task<IReadOnlyList<IncomingFile>> PickAsync()
     {
         var picked = await FilePicker.Default.PickMultipleAsync(new PickOptions { PickerTitle = T("Open a document"), FileTypes = SupportedTypes });
-        var files = (picked ?? []).OfType<FileResult>().Select(f => new IncomingFile(f.FileName, f.ContentType, null, f.OpenReadAsync)).ToList();
-        return files.Count == 0 ? null : await ImportAsync(files);
+        return (picked ?? []).OfType<FileResult>().Select(f => new IncomingFile(f.FileName, f.ContentType, null, () => OpenPickedAsync(f))).ToList();
     }
+
+    /// <summary>The picker leaves a copy of each file in the cache. It goes once it has been read, or every file would be kept twice.</summary>
+    private static async Task<Stream> OpenPickedAsync(FileResult file) =>
+        file.FullPath.StartsWith(FileSystem.CacheDirectory + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(file.FullPath)
+            ? new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.DeleteOnClose)
+            : await file.OpenReadAsync();
 
     /// <summary>Takes in files one after another. One that cannot be read does not stop the rest.</summary>
     public async Task<ImportResult> ImportAsync(IReadOnlyList<IncomingFile> files)
@@ -71,6 +76,8 @@ public sealed class DocumentService
             try
             {
                 added.Add(await Task.Run(() => ImportAsync(file, keepOpen: files.Count == 1)));
+                // Several files show up in the list one by one.
+                RaiseChanged();
             }
             catch (Exception ex)
             {
@@ -78,10 +85,7 @@ public sealed class DocumentService
             }
         }
         if (added.Count > 0)
-        {
-            RaiseChanged();
             StartBackgroundWork();
-        }
         return new ImportResult(added, failed);
     }
 
@@ -212,8 +216,11 @@ public sealed class DocumentService
             }
             // The entry stays, so highlights and quotes made from the document keep its name.
             foreach (var entry in await _repo.DocumentsRemovedBeforeAsync(DateTime.UtcNow.AddDays(-30)).ConfigureAwait(false))
+            {
                 if (entry.Uri.StartsWith(_folder, StringComparison.Ordinal))
                     File.Delete(entry.Uri);
+                await _repo.ForgetTextAsync(entry.Id).ConfigureAwait(false);
+            }
         }
         catch (Exception)
         {
@@ -242,7 +249,7 @@ public sealed class DocumentService
         var files = new List<(string, string)>();
         foreach (var r in picked.Where(r => DocumentLoader.KindOf(r.FileName) is DocumentKind.Markdown or DocumentKind.PlainText))
         {
-            await using var s = await r.OpenReadAsync();
+            await using var s = await OpenPickedAsync(r);
             files.Add((r.FileName, PlainTextReader.Decode(ReadLimits.ReadAll(s)).Text));
         }
         return files.Count == 0 ? 0 : await _repo.ImportMarkdownAsync(files);
@@ -285,7 +292,7 @@ public sealed class DocumentService
         {
             return await Task.Run(async () =>
             {
-                await using (var source = await picked.OpenReadAsync())
+                await using (var source = await OpenPickedAsync(picked))
                 await using (var target = File.Create(copy))
                     await source.CopyToAsync(target);
                 await using var file = File.OpenRead(copy);

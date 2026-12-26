@@ -70,8 +70,23 @@ public partial class EditorPage : ContentPage, IQueryAttributable
             await ShowPreviewAsync();
             return;
         }
+        // Shell hands over the query before the page is on screen, and a field that is not there yet cannot take focus.
+        if (Body.IsLoaded)
+            StartWriting();
+        else
+            Body.Loaded += OnBodyLoaded;
+    }
+
+    private void OnBodyLoaded(object? sender, EventArgs e)
+    {
+        Body.Loaded -= OnBodyLoaded;
+        Dispatcher.Dispatch(StartWriting);
+    }
+
+    private void StartWriting()
+    {
         Body.Focus();
-        Body.CursorPosition = Body.Text.Length;
+        Body.CursorPosition = Body.Text?.Length ?? 0;
     }
 
     protected override void OnAppearing()
