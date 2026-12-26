@@ -43,13 +43,13 @@ public sealed class RepositoryTests : IAsyncLifetime
     public async Task Quote_to_note_creates_a_linked_note_and_a_highlight()
     {
         var doc = await _repo.RecordOpenAsync("content://x/newsletter.odt", "Autumn Newsletter.odt", DocumentKind.Odt, true);
-        await _repo.QuoteToNoteAsync(doc.Id, doc.DisplayName, "Bring a basket and gloves.");
-        var note = await _repo.QuoteToNoteAsync(doc.Id, doc.DisplayName, "Green waste goes in the left bay.");
+        await _repo.QuoteToNoteAsync(doc.Id, doc.DisplayName, new Passage("Bring a basket and gloves."));
+        var note = await _repo.QuoteToNoteAsync(doc.Id, doc.DisplayName, new Passage("Green waste goes in the left bay."));
 
         Assert.Equal("Notes on Autumn Newsletter", note.Title);
         Assert.Contains("> Bring a basket and gloves.", note.Body);
         Assert.Contains("> Green waste goes in the left bay.", note.Body);
-        Assert.Contains($"(visary-doc://{doc.Id})", note.Body);
+        Assert.Contains($"(visary-doc://{doc.Id}/", note.Body);
         Assert.Equal(2, (await _repo.GetHighlightsAsync(doc.Id)).Count);
 
         var linked = await _repo.GetLibraryAsync(LibraryFilter.Linked);

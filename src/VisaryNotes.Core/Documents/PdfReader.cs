@@ -1,119 +1,68 @@
-using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.DocumentLayoutAnalysis;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.PageSegmenter;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.ReadingOrderDetector;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.WordExtractor;
-using UglyToad.PdfPig.Exceptions;
 
 namespace VisaryNotes.Core.Documents;
 
 /// <summary>
-/// Reads PDF files with PdfPig (Apache 2.0). Reading view gets the text, reflowed: words are grouped into
-/// blocks (Docstrum), blocks are put in reading order, larger text becomes headings and words split by a
-/// hyphen at a line end are joined again. Original view does not use these blocks: the app draws the real
-/// pages with the Android PDF renderer, using the page sizes kept in <see cref="Document.FixedPages"/>.
+/// Reflows PDF pages with PdfPig (Apache 2.0) for Reading view: words are grouped into blocks (Docstrum), blocks are
+/// put in reading order, larger text becomes headings and words split by a hyphen at a line end are joined again.
+/// The reader asks <see cref="PdfSession"/> for one page at a time. <see cref="Read"/> reflows a whole file.
 /// </summary>
 public static class PdfReader
 {
-    /// <summary>Text extraction stops here; Original view still shows every page.</summary>
-    public const int MaxReflowPages = 1500;
-
     private const double PointsToMm = 25.4 / 72;
 
     public static Document Read(Stream stream, string fileName)
     {
-        var bytes = ReadLimits.ReadAll(stream);
-        if (bytes.Length < 5 || !System.Text.Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 1024)).Contains("%PDF-"))
-            throw new DocumentReadException("This file is not a PDF.");
-
-        PdfDocument pdf;
-        try
-        {
-            pdf = PdfDocument.Open(bytes, new ParsingOptions { UseLenientParsing = true });
-        }
-        catch (PdfDocumentEncryptedException ex)
-        {
-            throw new DocumentReadException("This PDF is password protected.", ex);
-        }
-        catch (Exception ex) when (ex is not DocumentReadException)
-        {
-            throw new DocumentReadException("This PDF is damaged and could not be opened.", ex);
-        }
-
-        using (pdf)
-        {
-            var doc = new Document { Format = DocumentFormat.Pdf };
-            var title = pdf.Information.Title?.Trim();
-            doc.Title = string.IsNullOrEmpty(title) ? Path.GetFileNameWithoutExtension(fileName) : title;
-            var author = pdf.Information.Author?.Trim();
-            doc.Author = string.IsNullOrEmpty(author) ? null : author;
-
-            var pages = new List<(List<(TextBlock Block, double Size)> Blocks, List<(double Top, ImageBlock Image)> Images)>();
-            var sizes = new Dictionary<int, long>();
-            for (var n = 1; n <= pdf.NumberOfPages; n++)
-            {
-                Page page;
-                try
-                {
-                    page = pdf.GetPage(n);
-                }
-                catch (Exception)
-                {
-                    doc.Warnings.Add($"Page {n} could not be read.");
-                    doc.FixedPages.Add(PageSetup.A4 with { MarginTopMm = 0, MarginRightMm = 0, MarginBottomMm = 0, MarginLeftMm = 0 });
-                    continue;
-                }
-                doc.FixedPages.Add(new PageSetup(page.Width * PointsToMm, page.Height * PointsToMm, 0, 0, 0, 0));
-                if (n > MaxReflowPages)
-                    continue;
-                pages.Add(ReadPage(page, sizes));
-            }
-            if (pdf.NumberOfPages > MaxReflowPages)
-                doc.Warnings.Add($"Reading view shows the first {MaxReflowPages} pages. Original view shows them all.");
-
-            var body = HistogramMedian(sizes);
-            foreach (var (blocks, images) in pages)
-            {
-                var imageIndex = 0;
-                foreach (var (block, size) in blocks)
-                {
-                    // Images sit between the blocks by their position on the page.
-                    while (imageIndex < images.Count && images[imageIndex].Top >= block.BoundingBox.Top)
-                        doc.Blocks.Add(images[imageIndex++].Image);
-                    AddBlock(doc, block, body);
-                }
-                while (imageIndex < images.Count)
-                    doc.Blocks.Add(images[imageIndex++].Image);
-            }
-
-            if (!doc.Blocks.OfType<Paragraph>().Any() && !doc.Blocks.OfType<Heading>().Any())
-                doc.Warnings.Add("This PDF has no text layer, so it is probably scanned. Original view shows its pages.");
-            return doc;
-        }
+        using var pdf = PdfSession.Open(ReadLimits.ReadAll(stream), fileName);
+        var doc = new Document { Format = DocumentFormat.Pdf, Title = pdf.Title, Author = pdf.Author };
+        for (var n = 1; n <= pdf.Pages.Count; n++)
+            doc.Blocks.AddRange(pdf.Blocks(n));
+        if (!pdf.HasText)
+            doc.Warnings.Add(ScanWarning);
+        return doc;
     }
 
-    private static (List<(TextBlock, double)>, List<(double, ImageBlock)>) ReadPage(Page page, Dictionary<int, long> sizes)
+    public const string ScanWarning = "This PDF has no text layer, so it is probably scanned. Original view shows its pages.";
+
+    /// <summary>The size most of the text is set in, from a few sample pages.</summary>
+    internal static double BodySize(IEnumerable<Page> pages)
+    {
+        var sizes = new Dictionary<int, long>();
+        foreach (var s in pages.SelectMany(p => p.Letters).Select(l => l.PointSize).Where(s => s > 0))
+        {
+            var bucket = (int)Math.Round(s * 2);
+            sizes[bucket] = sizes.GetValueOrDefault(bucket) + 1;
+        }
+        return HistogramMedian(sizes);
+    }
+
+    /// <summary>Adds the blocks of one page to a document, images between the text by their place on the page.</summary>
+    internal static void Reflow(Document doc, Page page, double body)
+    {
+        var (blocks, images) = ReadPage(page);
+        var imageIndex = 0;
+        foreach (var block in blocks)
+        {
+            while (imageIndex < images.Count && images[imageIndex].Top >= block.BoundingBox.Top)
+                doc.Blocks.Add(images[imageIndex++].Image);
+            AddBlock(doc, block, body);
+        }
+        while (imageIndex < images.Count)
+            doc.Blocks.Add(images[imageIndex++].Image);
+    }
+
+    private static (List<TextBlock> Blocks, List<(double Top, ImageBlock Image)> Images) ReadPage(Page page)
     {
         var words = NearestNeighbourWordExtractor.Instance.GetWords(page.Letters).ToList();
-        var blocks = new List<(TextBlock, double)>();
+        var blocks = new List<TextBlock>();
         if (words.Count > 0)
-        {
-            var segmented = DocstrumBoundingBoxes.Instance.GetBlocks(words);
-            foreach (var block in UnsupervisedReadingOrderDetector.Instance.Get(segmented))
-            {
-                var letterSizes = block.TextLines.SelectMany(l => l.Words).SelectMany(w => w.Letters).Select(l => l.PointSize).Where(s => s > 0).ToList();
-                var size = Median(letterSizes);
-                foreach (var s in letterSizes)
-                {
-                    var bucket = (int)Math.Round(s * 2);
-                    sizes[bucket] = sizes.GetValueOrDefault(bucket) + 1;
-                }
-                blocks.Add((block, size));
-            }
-        }
+            blocks.AddRange(UnsupervisedReadingOrderDetector.Instance.Get(DocstrumBoundingBoxes.Instance.GetBlocks(words)));
 
-        var images = new List<(double, ImageBlock)>();
+        var images = new List<(double Top, ImageBlock Image)>();
         try
         {
             foreach (var img in page.GetImages())

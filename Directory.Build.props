@@ -1,5 +1,8 @@
 <Project>
   <PropertyGroup>
+    <!-- .NET 11 is the release target. Pass -p:NetVersion=net10.0 to build the same code on .NET 10, to compare
+         start time on older phones before a release. -->
+    <NetVersion Condition="'$(NetVersion)' == ''">net11.0</NetVersion>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
