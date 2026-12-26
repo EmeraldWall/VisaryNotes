@@ -27,4 +27,39 @@ public static partial class ListTyping
             : "> ";
         return new TextChange(at, "", m.Groups[1].Value + marker);
     }
+
+    [GeneratedRegex(@"^(\s*)(#{1,6} |> |[-*+] \[[ xX]\] |[-*+] |\d{1,9}[.)] )?")]
+    private static partial Regex Marker();
+
+    /// <summary>
+    /// Makes the selected lines a list, tasks, a heading or a quote. What a line already was gives way, and lines that
+    /// all are this kind already go back to plain text.
+    /// </summary>
+    /// <returns>The change, and where the selection belongs after it.</returns>
+    public static (TextChange Change, int Start, int Length) Mark(string text, int start, int length, string marker)
+    {
+        var from = start == 0 ? 0 : text.LastIndexOf('\n', start - 1) + 1;
+        var last = length > 0 && text[start + length - 1] == '\n' ? start + length - 1 : start + length;
+        var to = text.IndexOf('\n', last) is var end and >= 0 ? end : text.Length;
+        var lines = text[from..to].Split('\n');
+        var several = lines.Length > 1;
+        bool Skipped(string line) => several && string.IsNullOrWhiteSpace(line);
+        string Kind(string found) => found.Length > 1 && found[0] is '-' or '*' or '+' ? found.Contains('[') ? "- [ ] " : "- " : found;
+        var remove = lines.All(l => Skipped(l) || Kind(Marker().Match(l).Groups[2].Value) == marker);
+        var (first, changed) = (0, new string[lines.Length]);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var m = Marker().Match(lines[i]);
+            // A line that is this kind already keeps what it has, such as its tick.
+            changed[i] = Skipped(lines[i]) || (!remove && Kind(m.Groups[2].Value) == marker)
+                ? lines[i]
+                : m.Groups[1].Value + (remove ? "" : marker) + lines[i][m.Length..];
+            if (i == 0)
+                first = changed[0].Length - lines[0].Length;
+        }
+        var result = string.Join('\n', changed);
+        var newStart = Math.Max(from, start + first);
+        var newEnd = Math.Max(newStart, start + length + result.Length - (to - from));
+        return (new TextChange(from, text[from..to], result), newStart, length == 0 ? 0 : newEnd - newStart);
+    }
 }

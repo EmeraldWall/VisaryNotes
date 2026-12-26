@@ -1,7 +1,9 @@
 using Markdig;
+using Markdig.Extensions.TaskLists;
 using Markdig.Extensions.Yaml;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using VisaryNotes.Core.Data;
 
 namespace VisaryNotes.Core.Rendering;
 
@@ -16,9 +18,20 @@ public static class MarkdownRenderer
         .Build();
 
     /// <param name="loadImage">Returns bytes and a MIME type for a relative image path, or null when it cannot be found.</param>
-    public static string ToHtml(string markdown, Func<string, (byte[] Data, string Mime)?>? loadImage = null)
+    /// <param name="sayTime">Words for a task's reminder time and whether it has an hour. Left out, the time stays as it is written.</param>
+    public static string ToHtml(string markdown, Func<string, (byte[] Data, string Mime)?>? loadImage = null, Func<DateTime, bool, string>? sayTime = null)
     {
         var doc = Markdown.Parse(markdown, Pipeline);
+
+        if (sayTime is not null)
+            foreach (var text in doc.Descendants<TaskList>().SelectMany(t => t.Parent!.OfType<LiteralInline>()).ToList())
+                if (NoteTasks.FindDue(text.Content.ToString()) is { } due)
+                {
+                    var all = text.Content.ToString();
+                    text.InsertBefore(new LiteralInline(all[..due.Start]));
+                    text.InsertBefore(new HtmlInline($" <span class=\"due\">{System.Net.WebUtility.HtmlEncode(sayTime(due.Due, due.HasTime))}</span>"));
+                    text.ReplaceBy(new LiteralInline(all[(due.Start + due.Length)..]));
+                }
 
         foreach (var link in doc.Descendants<LinkInline>().ToList())
         {

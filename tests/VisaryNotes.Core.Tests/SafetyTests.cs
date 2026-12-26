@@ -2,6 +2,7 @@ using System.Text;
 using SQLite;
 using VisaryNotes.Core.Data;
 using VisaryNotes.Core.Documents;
+using VisaryNotes.Core.Rendering;
 
 namespace VisaryNotes.Core.Tests;
 
@@ -254,4 +255,45 @@ public class ListTypingTests
     [InlineData("-5 degrees\n")]
     [InlineData("")]
     public void Other_lines_are_left_alone(string text) => Assert.Null(ListTyping.AfterNewLine(text, text.Length));
+
+    [Theory]
+    [InlineData("call", "- [ ] ", "- [ ] call")]
+    [InlineData("- call", "- [ ] ", "- [ ] call")]
+    [InlineData("  * call", "- [ ] ", "  - [ ] call")]
+    [InlineData("- [x] call", "- [ ] ", "call")]
+    [InlineData("- [x] call", "- ", "- call")]
+    [InlineData("# Title", "## ", "## Title")]
+    [InlineData("## Title", "## ", "Title")]
+    [InlineData("3. three", "> ", "> three")]
+    [InlineData("-5 degrees", "- ", "- -5 degrees")]
+    [InlineData("", "- ", "- ")]
+    public void A_toolbar_button_changes_what_the_line_is(string line, string marker, string expected)
+    {
+        var text = "above\n" + line + "\nbelow";
+        var at = 6 + line.Length;
+        var (change, start, length) = ListTyping.Mark(text, at, 0, marker);
+        Assert.Equal("above\n" + expected + "\nbelow", change.Apply(text));
+        Assert.Equal((6 + expected.Length, 0), (start, length));
+    }
+
+    [Fact]
+    public void A_toolbar_button_changes_every_selected_line()
+    {
+        const string text = "one\n\n- [x] two\nthree\nfour";
+        var (change, start, length) = ListTyping.Mark(text, 1, 18, "- [ ] ");
+        var after = change.Apply(text);
+        Assert.Equal("- [ ] one\n\n- [x] two\n- [ ] three\nfour", after);
+        Assert.Equal((7, 24), (start, length));
+        Assert.Equal("one\n\ntwo\nthree\nfour", ListTyping.Mark(after, start, length, "- [ ] ").Change.Apply(after));
+    }
+
+    [Fact]
+    public void A_note_shows_a_reminder_in_words_and_only_on_tasks()
+    {
+        var html = MarkdownRenderer.ToHtml("- [ ] Call **Sam** (@2026-12-27 09:00) soon\n- [x] Pay (@2026-12-28)\n\nMet (@2026-12-27 09:00)",
+            sayTime: (at, hour) => $"<{at.Day}{(hour ? " " + at.Hour : "")}>");
+        Assert.Contains("<strong>Sam</strong> <span class=\"due\">&lt;27 9&gt;</span> soon", html);
+        Assert.Contains("Pay <span class=\"due\">&lt;28&gt;</span>", html);
+        Assert.Contains("Met (@2026-12-27 09:00)", html);
+    }
 }

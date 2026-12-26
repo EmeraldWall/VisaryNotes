@@ -564,7 +564,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         var note = await _repo.GetLinkedNoteAsync(_opened.Entry.Id);
         SheetTitle.Text = note?.Title ?? T("No notes yet");
         var body = note?.Body ?? T("Select text in the document and choose **Quote to note**. The quote lands here with a link back to its place.");
-        var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(body), ViewMode.Reading, new ReaderSettings(_themes.Current, 16));
+        var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(body, sayTime: BottomSheet.When), ViewMode.Reading, new ReaderSettings(_themes.Current, 16));
         NoteView.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
         OpenNote.IsVisible = note is not null;
         ShowSheet(true);

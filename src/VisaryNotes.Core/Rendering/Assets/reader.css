@@ -14,6 +14,10 @@ a{color:var(--accentText)}
 ::selection{background:var(--sel)}
 .reading{max-width:70ch;margin:0 auto;padding:24px 24px 0;overflow-wrap:anywhere;font-family:var(--read-font);font-size:var(--read-size);line-height:1.65}
 .reading p,.reading li{margin:0 0 16px}
+.reading ul>li.task-list-item{list-style:none}
+.reading .task-list-item input{width:20px;height:20px;margin:0 8px 0 0;vertical-align:-4px;accent-color:var(--accent)}
+.reading ul>.task-list-item input{margin-left:-28px}
+.reading .due{display:inline-block;padding:0 8px;border:1px solid var(--line);border-radius:2px;font-family:'Figtree',sans-serif;font-size:.8em;color:var(--soft)}
 .reading h1,.reading h2,.reading h3,.reading h4{font-weight:600;line-height:1.25;margin:24px 0 8px}
 .reading h1{font-size:1.55em}.reading h2{font-size:1.3em}.reading h3{font-size:1.15em}
 .reading img{max-width:100%;height:auto}
