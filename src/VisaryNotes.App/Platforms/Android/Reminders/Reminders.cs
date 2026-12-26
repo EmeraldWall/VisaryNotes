@@ -12,14 +12,16 @@ namespace VisaryNotes.App.Platforms.Android.Reminders;
 /// Task reminders. Only the soonest reminder is ever scheduled with the alarm manager. When
 /// it fires, every task that came due since the last check is shown, and the next one is scheduled. So nothing
 /// has to be tracked per task, and a note edited anywhere just calls <see cref="RescheduleAsync"/>.
-/// Times are exact when Android allows exact alarms for the app, and otherwise may arrive a few minutes late
-/// while the phone is idle.
+/// Times are exact when Android allows exact alarms for the app. Otherwise two alarms are set: one that Android keeps
+/// within ten minutes but holds back while the phone sleeps deeply, and one that wakes it but may come up to an hour late.
 /// </summary>
 public static class Reminders
 {
     private const string Channel = "reminders";
     private const string Store = "visary_reminders";
     private const string LastCheck = "last_check";
+    private const long LatestMs = 10 * 60 * 1000;
+    private static readonly SemaphoreSlim Firing = new(1);
 
     internal static LibraryRepository Repository =>
         IPlatformApplication.Current?.Services.GetService<LibraryRepository>()
@@ -29,16 +31,20 @@ public static class Reminders
     {
         var context = AndroidApp.Context;
         var alarms = (AlarmManager)context.GetSystemService(Context.AlarmService)!;
-        var fire = FireIntent(context);
+        var (fire, soon) = (FireIntent(context, 0), FireIntent(context, 1));
         alarms.Cancel(fire);
+        alarms.Cancel(soon);
         var next = await Repository.NextReminderAsync(LastChecked(context));
         if (next is not { } at)
             return;
         var ms = new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Local)).ToUnixTimeMilliseconds();
         if (CanBeExact(alarms))
+        {
             alarms.SetExactAndAllowWhileIdle(AlarmType.RtcWakeup, ms, fire);
-        else
-            alarms.SetAndAllowWhileIdle(AlarmType.RtcWakeup, ms, fire);
+            return;
+        }
+        alarms.SetAndAllowWhileIdle(AlarmType.RtcWakeup, ms, fire);
+        alarms.SetWindow(AlarmType.RtcWakeup, ms, LatestMs, soon);
     }
 
     public static bool CanBeExact() => CanBeExact((AlarmManager)AndroidApp.Context.GetSystemService(Context.AlarmService)!);
@@ -57,15 +63,23 @@ public static class Reminders
     /// <summary>Shows the reminders due since the last check, then schedules the next one.</summary>
     internal static async Task FireAsync(Context context)
     {
-        var now = DateTime.Now;
-        var from = LastChecked(context);
-        // After a long time off, only the last day's reminders are shown, not a flood.
-        if (from < now.AddDays(-1))
-            from = now.AddDays(-1);
-        foreach (var r in await Repository.RemindersBetweenAsync(from, now))
-            Show(context, r);
-        Prefs(context).Edit()!.PutLong(LastCheck, now.Ticks)!.Apply();
-        await RescheduleAsync();
+        await Firing.WaitAsync();
+        try
+        {
+            var now = DateTime.Now;
+            var from = LastChecked(context);
+            // After a long time off, only the last day's reminders are shown, not a flood.
+            if (from < now.AddDays(-1))
+                from = now.AddDays(-1);
+            foreach (var r in await Repository.RemindersBetweenAsync(from, now))
+                Show(context, r);
+            Prefs(context).Edit()!.PutLong(LastCheck, now.Ticks)!.Apply();
+            await RescheduleAsync();
+        }
+        finally
+        {
+            Firing.Release();
+        }
     }
 
     internal static async Task MarkDoneAsync(Context context, int noteId, int line, string text)
@@ -125,10 +139,17 @@ public static class Reminders
         });
     }
 
-    private static int NotificationId(int noteId, string text) => HashCode.Combine(noteId, text) & 0x7FFFFFFF;
+    /// <summary>The same number after the app restarts, which .NET's own hash codes are not, so Done finds its notification.</summary>
+    private static int NotificationId(int noteId, string text)
+    {
+        var hash = (uint)noteId * 16777619;
+        foreach (var c in text)
+            hash = (hash ^ c) * 16777619;
+        return (int)(hash & 0x7FFFFFFF);
+    }
 
-    private static PendingIntent FireIntent(Context context) =>
-        PendingIntent.GetBroadcast(context, 0, new Intent(context, typeof(ReminderReceiver)).SetAction(ReminderReceiver.ActionFire),
+    private static PendingIntent FireIntent(Context context, int number) =>
+        PendingIntent.GetBroadcast(context, number, new Intent(context, typeof(ReminderReceiver)).SetAction(ReminderReceiver.ActionFire),
             PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!;
 
     private static ISharedPreferences Prefs(Context context) => context.GetSharedPreferences(Store, FileCreationMode.Private)!;
@@ -173,9 +194,13 @@ public sealed class ReminderReceiver : BroadcastReceiver
     }
 }
 
-/// <summary>Alarms do not survive a restart, so the next reminder is scheduled again after boot.</summary>
+/// <summary>
+/// Alarms do not survive a restart, so the next reminder is scheduled again after boot. It is also scheduled again when
+/// the clock changes and when the user allows exact times.
+/// </summary>
 [BroadcastReceiver(Exported = true, Enabled = true)]
-[IntentFilter([Intent.ActionBootCompleted, Intent.ActionMyPackageReplaced, "android.intent.action.TIME_SET", "android.intent.action.TIMEZONE_CHANGED"])]
+[IntentFilter([Intent.ActionBootCompleted, Intent.ActionMyPackageReplaced, "android.intent.action.TIME_SET", "android.intent.action.TIMEZONE_CHANGED",
+    AlarmManager.ActionScheduleExactAlarmPermissionStateChanged])]
 public sealed class ReminderBootReceiver : BroadcastReceiver
 {
     public override void OnReceive(Context? context, Intent? intent)

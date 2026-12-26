@@ -40,6 +40,9 @@ public sealed class LibraryRow : INotifyPropertyChanged
 
     public bool NotSelecting => !_isSelecting;
 
+    // The more button gives the row its right margin; without it the row needs its own.
+    public Thickness RowPadding => (Thickness)Application.Current!.Resources[_isSelecting ? "InsetRow" : "InsetRowLead"];
+
     public bool IsSelected
     {
         get => _isSelected;
@@ -124,6 +127,9 @@ public partial class LibraryPage : ContentPage
         SelectSecond.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await BulkSecondAsync()) });
     }
 
+    /// <summary>Once per start of the app, whichever Library page comes first.</summary>
+    private static bool _started;
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
@@ -131,6 +137,10 @@ public partial class LibraryPage : ContentPage
         BuildPill();
         await ReloadAsync();
         StartTime.Mark();
+        if (_started)
+            return;
+        _started = true;
+        await ReminderService.AskForSavedRemindersAsync(_repo);
     }
 
     protected override void OnDisappearing()
@@ -316,7 +326,6 @@ public partial class LibraryPage : ContentPage
             return;
         }
         await BottomSheet.MenuAsync(this, item.Title, item.IsDocument ? item.Snippet : null,
-            new SheetOption(T("Open"), () => Go.ToAsync(Route(item))),
             item.IsDocument ? null : new SheetOption(T("Edit"), () => Go.ToAsync($"editor?note={item.Id}")),
             new SheetOption(T("Rename"), () => RenameAsync(item)),
             item.IsDocument ? new SheetOption(T("Share file"), () => ShareAsync(item)) : new SheetOption(item.Pinned ? T("Unpin") : T("Pin to top"), async () =>

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Markdig;
 using Markdig.Extensions.TaskLists;
 using Markdig.Extensions.Yaml;
@@ -8,7 +9,7 @@ using VisaryNotes.Core.Data;
 namespace VisaryNotes.Core.Rendering;
 
 /// <summary>Markdown to HTML with Markdig.</summary>
-public static class MarkdownRenderer
+public static partial class MarkdownRenderer
 {
     // Raw HTML is disabled: Markdown files are untrusted and the viewer must never run their scripts.
     internal static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
@@ -68,15 +69,23 @@ public static class MarkdownRenderer
         return "<main class=\"reading\">" + writer + "</main>";
     }
 
-    /// <summary>The first heading, or the first line, used as a note title.</summary>
+    [GeneratedRegex(@"^(?:(?:#{1,6}|>|[-*+])\s+|\[[ xX]\]\s*)+")]
+    private static partial Regex LineMarks();
+
+    [GeneratedRegex(@"(\*\*|__|~~|`)(.+?)\1")]
+    private static partial Regex WordMarks();
+
+    /// <summary>The first line with words in it, without its Markdown marks and reminder time, used as a note title.</summary>
     public static string TitleOf(string markdown)
     {
         foreach (var raw in markdown.Split('\n'))
         {
             var line = raw.Trim();
-            if (line.Length == 0 || line == "---")
+            if (line == "---")
                 continue;
-            return line.TrimStart('#', ' ').Trim();
+            line = WordMarks().Replace(LineMarks().Replace(NoteTasks.WithoutDue(line) + " ", ""), "$2").TrimStart('#', ' ').Trim();
+            if (line.Length > 0)
+                return line;
         }
         return "Untitled";
     }

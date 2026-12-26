@@ -56,7 +56,7 @@
                     <Grid BackgroundColor="{Binding RowFill}" ColumnDefinitions="*,Auto">
                         <!-- Tap opens (or ticks a task); a long press opens the row's actions, as on any Android list. -->
                         <controls:PressRow ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource Sp3}"
-                                           Padding="{StaticResource InsetRowLead}" MinimumHeightRequest="{Binding RowHeight}"
+                                           Padding="{Binding RowPadding}" MinimumHeightRequest="{Binding RowHeight}"
                                            Tapped="OnRowTapped" LongPressed="OnRowLongPressed">
                             <Border Style="{StaticResource BadgeBox}" BackgroundColor="{Binding BadgeFill}" IsVisible="{Binding NotSelecting}">
                                 <Label Text="{Binding Badge}" Style="{StaticResource BadgeText}" TextColor="{Binding BadgeInk}" />

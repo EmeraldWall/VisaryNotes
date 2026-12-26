@@ -51,6 +51,7 @@ public class NoteTasksTests
         Assert.Contains("- [ ] Book tickets (@2026-11-01 08:30)", NoteTasks.SetDue(Body, 2, at));
         Assert.Contains("- [ ] Book tickets\n", NoteTasks.SetDue(Body, 2, null));
         Assert.Contains("- [ ] plain item (@2026-11-01 08:30)", NoteTasks.SetDue(Body, 5, at));
+        Assert.Equal("# Trip\n- [ ] Trip (@2026-11-01 08:30)\nBody", NoteTasks.SetDue("# Trip\nBody", 0, at));
         Assert.Equal("  - [ ] Buy milk (@2026-11-01)", NoteTasks.SetDue("  Buy milk", 0, at, hasTime: false));
     }
 

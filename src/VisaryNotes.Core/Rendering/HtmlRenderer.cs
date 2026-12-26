@@ -86,6 +86,7 @@ public static class HtmlRenderer
         css.Append(":root{");
         foreach (var (k, v) in t.Colors)
             css.Append("--").Append(k).Append(':').Append(v).Append(';');
+        css.Append("--scheme:").Append(t.IsDark ? "dark" : "light").Append(';');
         css.Append("--read-size:").Append(Num(settings.FontSizePx)).Append("px;");
         css.Append("--read-font:'").Append(settings.ReadingFont).Append("',Georgia,serif;");
         css.Append("--vn-top:").Append(Num(settings.TopInsetPx)).Append("px;--vn-bottom:").Append(Num(settings.BottomInsetPx)).Append("px}");
