@@ -21,21 +21,16 @@ public sealed record ImportResult(IReadOnlyList<DocumentEntry> Added, IReadOnlyL
 public sealed class DocumentService
 {
     /// <summary>What the file picker offers. Chat apps often say nothing better than octet-stream about a file.</summary>
-    private static readonly FilePickerFileType SupportedTypes = new(new Dictionary<DevicePlatform, IEnumerable<string>>
-    {
-        [DevicePlatform.Android] =
-        [
-            "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "application/vnd.oasis.opendocument.text", "application/rtf", "text/*", "application/octet-stream"
-        ]
-    });
+    private static readonly string[] SupportedTypes = [
+        "application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.oasis.opendocument.text", "application/rtf", "text/*", "application/octet-stream"
+    ];
 
-    private static readonly FilePickerFileType BackupTypes = new(new Dictionary<DevicePlatform, IEnumerable<string>>
-    {
-        [DevicePlatform.Android] = ["application/zip", "application/x-zip-compressed", "application/octet-stream"]
-    });
+    private static readonly string[] NoteTypes = ["text/*", "application/octet-stream"];
+
+    private static readonly string[] BackupTypes = ["application/zip", "application/x-zip-compressed", "application/octet-stream"];
 
     private readonly LibraryRepository _repo;
     private readonly SettingsService _settings;
@@ -54,17 +49,14 @@ public sealed class DocumentService
     /// <summary>Raised on the main thread when the list of documents or a name in it changed.</summary>
     public event Action? Changed;
 
-    public async Task<IReadOnlyList<IncomingFile>> PickAsync()
-    {
-        var picked = await FilePicker.Default.PickMultipleAsync(new PickOptions { PickerTitle = T("Open a document"), FileTypes = SupportedTypes });
-        return (picked ?? []).OfType<FileResult>().Select(f => new IncomingFile(f.FileName, f.ContentType, null, () => OpenPickedAsync(f))).ToList();
-    }
+    public Task<IReadOnlyList<IncomingFile>> PickAsync() => PickAsync(SupportedTypes, several: true);
 
-    /// <summary>The picker leaves a copy of each file in the cache. It goes once it has been read, or every file would be kept twice.</summary>
-    private static async Task<Stream> OpenPickedAsync(FileResult file) =>
-        file.FullPath.StartsWith(FileSystem.CacheDirectory + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(file.FullPath)
-            ? new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.DeleteOnClose)
-            : await file.OpenReadAsync();
+    private static Task<IReadOnlyList<IncomingFile>> PickAsync(string[] types, bool several) =>
+#if ANDROID
+        Platforms.Android.PhoneFiles.OpenAsync(types, several);
+#else
+        Task.FromResult<IReadOnlyList<IncomingFile>>([]);
+#endif
 
     /// <summary>Takes in files one after another. One that cannot be read does not stop the rest.</summary>
     public async Task<ImportResult> ImportAsync(IReadOnlyList<IncomingFile> files)
@@ -242,15 +234,14 @@ public sealed class DocumentService
     /// <summary>Adds Markdown files as notes. Returns how many, or null when nothing was picked.</summary>
     public async Task<int?> ImportMarkdownAsync()
     {
-        var results = await FilePicker.Default.PickMultipleAsync(new PickOptions { PickerTitle = T("Choose Markdown files to import"), FileTypes = SupportedTypes });
-        var picked = (results ?? []).OfType<FileResult>().ToList();
+        var picked = await PickAsync(NoteTypes, several: true);
         if (picked.Count == 0)
             return null;
         var files = new List<(string, string)>();
-        foreach (var r in picked.Where(r => DocumentLoader.KindOf(r.FileName) is DocumentKind.Markdown or DocumentKind.PlainText))
+        foreach (var r in picked.Where(r => DocumentLoader.KindOf(r.Name) is DocumentKind.Markdown or DocumentKind.PlainText))
         {
-            await using var s = await OpenPickedAsync(r);
-            files.Add((r.FileName, PlainTextReader.Decode(ReadLimits.ReadAll(s)).Text));
+            await using var s = await r.Open();
+            files.Add((r.Name, PlainTextReader.Decode(ReadLimits.ReadAll(s)).Text));
         }
         return files.Count == 0 ? 0 : await _repo.ImportMarkdownAsync(files);
     }
@@ -270,7 +261,7 @@ public sealed class DocumentService
     public async Task<bool> BackUpAsync()
     {
 #if ANDROID
-        await using var target = await Platforms.Android.SaveFile.CreateAsync($"VisaryNotes {DateTime.Now:yyyy-MM-dd}.zip", "application/zip");
+        await using var target = await Platforms.Android.PhoneFiles.CreateAsync($"VisaryNotes {DateTime.Now:yyyy-MM-dd}.zip", "application/zip");
         if (target is null)
             return false;
         await Task.Run(() => Backup.WriteAsync(_repo, target, d => File.Exists(d.Uri) ? File.OpenRead(d.Uri) : null, _settings.Export()));
@@ -283,8 +274,7 @@ public sealed class DocumentService
     /// <summary>Adds what a backup holds to this phone. Null when nothing was picked.</summary>
     public async Task<RestoreResult?> RestoreAsync()
     {
-        var picked = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = T("Choose a backup"), FileTypes = BackupTypes });
-        if (picked is null)
+        if (await PickAsync(BackupTypes, several: false) is not [var picked, ..])
             return null;
         // Reading a .zip jumps about in it, which a file held by another app may not allow.
         var copy = Path.Combine(FileSystem.CacheDirectory, "restore.zip");
@@ -292,7 +282,7 @@ public sealed class DocumentService
         {
             return await Task.Run(async () =>
             {
-                await using (var source = await OpenPickedAsync(picked))
+                await using (var source = await picked.Open())
                 await using (var target = File.Create(copy))
                     await source.CopyToAsync(target);
                 await using var file = File.OpenRead(copy);
