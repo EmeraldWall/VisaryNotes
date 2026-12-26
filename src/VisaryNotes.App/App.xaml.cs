@@ -30,10 +30,17 @@ public partial class App : Application
     private static T Service<T>() where T : notnull => IPlatformApplication.Current!.Services.GetRequiredService<T>();
 
     /// <summary>The user can change the language here, or on the phone's own page while the app is open.</summary>
-    public static void OnLanguageMayHaveChanged()
+    public static async void OnLanguageMayHaveChanged()
     {
-        if (LanguageService.Apply() && Current?.Windows.FirstOrDefault() is { } window)
-            window.Page = Service<AppShell>();
+        if (!LanguageService.Apply() || Current?.Windows.FirstOrDefault() is not { } window)
+            return;
+        var inSettings = Shell.Current?.CurrentPage is Pages.SettingsPage;
+        window.Page = Service<AppShell>();
+        if (!inSettings)
+            return;
+        // The choice is made in Settings, so that is where it shows its effect.
+        await WhenShellReadyAsync();
+        await Shell.Current!.GoToAsync("settings", false);
     }
 
     /// <summary>Called by MainActivity when another app sends or opens files.</summary>

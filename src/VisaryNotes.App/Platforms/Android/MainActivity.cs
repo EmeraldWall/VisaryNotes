@@ -36,9 +36,10 @@ public class MainActivity : MauiAppCompatActivity
         PptxMacro = "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
         Odt = "application/vnd.oasis.opendocument.text", Rtf = "application/rtf", RtfText = "text/rtf",
         Csv = "text/csv", CsvLong = "text/comma-separated-values", Tsv = "text/tab-separated-values",
-        Markdown = "text/markdown", MarkdownOld = "text/x-markdown", Plain = "text/plain",
-        // Chat apps send files they do not know the type of as this. The reader looks inside to find out.
-        Unknown = "application/octet-stream";
+        Markdown = "text/markdown", MarkdownOld = "text/x-markdown", Plain = "text/plain";
+
+    /// <summary>Chat apps send files they do not know the type of as this. The reader looks inside to find out.</summary>
+    internal const string Unknown = "application/octet-stream";
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -70,7 +71,7 @@ public class MainActivity : MauiAppCompatActivity
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
-        SaveFile.OnResult(requestCode, resultCode, data);
+        PhoneFiles.OnResult(requestCode, resultCode, data);
     }
 
     public override void OnConfigurationChanged(global::Android.Content.Res.Configuration newConfig)
@@ -96,7 +97,8 @@ public class MainActivity : MauiAppCompatActivity
             _ => new List<Uri>()
         };
         if (uris.Count > 0)
-            _ = App.OpenIncomingAsync(uris.Select(u => Describe(u, uris.Count == 1 ? intent.Type : null)).ToList());
+            // The sharing app is named by the file's address; the app that started this one is the next best clue.
+            _ = App.OpenIncomingAsync(uris.Select(u => PhoneFiles.Describe(u, uris.Count == 1 ? intent.Type : null, SourceApps.NameFor(u.Authority, Referrer?.Host))).ToList());
         // Shared words with no file become a new note.
         else if (intent.Action == Intent.ActionSend && intent.GetStringExtra(Intent.ExtraText) is { } text && !string.IsNullOrWhiteSpace(text))
             _ = App.RunActionAsync("new_note", text);
@@ -105,34 +107,9 @@ public class MainActivity : MauiAppCompatActivity
     /// <summary>The files of a Share. Android puts them in the clip whichever way the sender passed them; a few senders bypass that.</summary>
     private static List<Uri> Sent(Intent intent)
     {
-        var list = new List<Uri>();
-        for (var i = 0; i < (intent.ClipData?.ItemCount ?? 0); i++)
-            if (intent.ClipData!.GetItemAt(i)?.Uri is { } uri)
-                list.Add(uri);
+        var list = PhoneFiles.InClip(intent);
         if (list.Count == 0 && IntentCompat.GetParcelableExtra(intent, Intent.ExtraStream, Java.Lang.Class.FromType(typeof(Uri))) is Uri single)
             list.Add(single);
         return list;
-    }
-
-    private IncomingFile Describe(Uri uri, string? type)
-    {
-        var resolver = ContentResolver!;
-        string? name = null, own = null;
-        try
-        {
-            own = resolver.GetType(uri);
-            var cursor = resolver.Query(uri, [IOpenableColumns.DisplayName], null, null, null);
-            if (cursor is not null && cursor.MoveToFirst())
-                name = cursor.GetString(0);
-            cursor?.Close();
-        }
-        catch (Java.Lang.Throwable)
-        {
-            // Some providers answer neither question. The file itself still says what it is.
-        }
-        // The sharing app is named by the file's address; the app that started this one is the next best clue.
-        var source = SourceApps.NameFor(uri.Authority, Referrer?.Host);
-        return new IncomingFile(name ?? System.IO.Path.GetFileName(uri.LastPathSegment) ?? "", own is null or Unknown ? type : own, source,
-            () => Task.FromResult<Stream>(resolver.OpenInputStream(uri) ?? throw new IOException()));
     }
 }

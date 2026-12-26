@@ -204,9 +204,15 @@ public partial class SettingsPage : ContentPage
             _themes.Apply();
             BuildThemes();
             await ReminderService.RescheduleAsync();
-            await BottomSheet.AlertAsync(this, T("Backup restored"),
-                N(result.Notes, "1 note added", "{0} notes added") + ", " + N(result.Documents, "1 document added", "{0} documents added") + "."
-                + (result.Skipped > 0 ? " " + N(result.Skipped, "1 was already on this phone.", "{0} were already on this phone.") : ""));
+            string?[] added =
+            [
+                result.Notes > 0 ? N(result.Notes, "1 note added", "{0} notes added") : null,
+                result.Documents > 0 ? N(result.Documents, "1 document added", "{0} documents added") : null,
+                result.Skipped > 0 ? N(result.Skipped, "1 was already on this phone.", "{0} were already on this phone.") : null
+            ];
+            await BottomSheet.AlertAsync(this, T("Backup restored"), result.Notes + result.Documents == 0
+                ? T("Everything in it is already on this phone.")
+                : string.Join("\n", added.OfType<string>()));
             await ShowStorageAsync();
         }
         catch (Exception ex)
