@@ -28,9 +28,10 @@
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(Channel)' == 'test'">
-		<!-- A test build installs beside the real app instead of over it: -p:Channel=test. -->
-		<ApplicationId>com.vishvplus.visarynotes.test</ApplicationId>
-		<ApplicationTitle>VisaryNotes Test</ApplicationTitle>
+		<!-- Test builds install beside the real app and beside each other, one for each .NET version: -p:Channel=test. -->
+		<NetNumber>$(NetVersion.Replace('net', '').Replace('.0', ''))</NetNumber>
+		<ApplicationId>com.vishvplus.visarynotes.test$(NetNumber)</ApplicationId>
+		<ApplicationTitle>VisaryNotes $(NetNumber)</ApplicationTitle>
 	</PropertyGroup>
 
 	<ItemGroup>

@@ -84,6 +84,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
 
         try
         {
+            FileName.Text = (await _repo.GetDocumentAsync(id))?.DisplayName ?? "";
             _opened = await OpenAsync(id);
         }
         catch (Exception ex)
@@ -123,7 +124,9 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         {
             try
             {
-                if (await _docs.OpenAsync(id, password) is { } opened)
+                var opening = _docs.OpenAsync(id, password);
+                _ = SayOpeningAsync(opening);
+                if (await opening is { } opened)
                     return opened;
                 await LeaveAsync(T("Document not found"), T("The file is no longer on this phone. Your notes and quotes from it are kept."));
                 return null;
@@ -142,6 +145,13 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
                 }
             }
         }
+    }
+
+    /// <summary>Most files open at once. A long one says that it is on its way.</summary>
+    private async Task SayOpeningAsync(Task opening)
+    {
+        if (await Task.WhenAny(opening, Task.Delay(700)) != opening)
+            await Notice.ShowAsync(this, T("Opening the file"), above: Dock, until: opening);
     }
 
     private async Task LeaveAsync(string title, string message)
@@ -191,6 +201,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
             new PillAction(Icons.Notes, _marks.Count > 0 ? T("Notes ({0})", _marks.Count) : T("Notes"), ShowLinkedNoteAsync, IsPrimary: true),
             new PillAction(Icons.More, T("More reading tools"), MoreAsync)
         ]);
+        Pill.IsVisible = true;
     }
 
     // The page
@@ -356,8 +367,9 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         // The page in front of the reader first, then the ones around it.
         int? Next()
         {
-            var middle = (_wanted.From + _wanted.To) / 2;
-            return Enumerable.Range(_wanted.From, Math.Max(0, _wanted.To - _wanted.From + 1)).Where(n => !_sent.Contains(n)).OrderBy(n => Math.Abs(n - middle)).Cast<int?>().FirstOrDefault();
+            // The page asks for one more on each side. The one in sight comes first, then those after it, then the one before.
+            var first = _wanted.From == 1 ? 1 : _wanted.From + 1;
+            return Enumerable.Range(_wanted.From, Math.Max(0, _wanted.To - _wanted.From + 1)).Where(n => !_sent.Contains(n)).OrderBy(n => n < first).ThenBy(n => n).Cast<int?>().FirstOrDefault();
         }
     }
 
@@ -673,6 +685,9 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
 
     private void SetFinding(bool on, bool focus = true)
     {
+        // A hidden field can no longer ask for the keyboard to be put away.
+        if (!on)
+            FindEntry.PutAway();
         FindBar.IsVisible = on;
         PillRow.IsVisible = !on;
         if (on)
@@ -682,7 +697,6 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
             return;
         }
         FindEntry.Text = "";
-        FindEntry.Unfocus();
     }
 
     /// <summary>

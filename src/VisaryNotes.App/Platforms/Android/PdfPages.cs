@@ -23,8 +23,9 @@ public sealed class PdfPages : IDisposable
 
     private readonly SemaphoreSlim _one = new(1);
     private readonly ParcelFileDescriptor _file;
-    private readonly IDisposable _renderer;
-    private readonly Func<int, (int Width, int Height, Action<Bitmap> Draw, IDisposable Page)> _open;
+    /// <summary>Java objects are closed by name: disposing one in .NET only lets go of it, and leaves its page or file open.</summary>
+    private readonly Action _closeRenderer;
+    private readonly Func<int, (int Width, int Height, Action<Bitmap> Draw, Action Close)> _open;
     private readonly string _folder;
     private readonly bool _private;
     private readonly int _width;
@@ -51,7 +52,7 @@ public sealed class PdfPages : IDisposable
             if (password is null)
             {
                 var r = new PdfRenderer(_file);
-                (_renderer, _open) = (r, n => Open(r, n));
+                (_closeRenderer, _open) = (r.Close, n => Open(r, n));
             }
             else
             {
@@ -59,12 +60,12 @@ public sealed class PdfPages : IDisposable
                 if (OperatingSystem.IsAndroidVersionAtLeast(35))
                 {
                     var r = new PdfRenderer(_file, load);
-                    (_renderer, _open) = (r, n => Open(r, n));
+                    (_closeRenderer, _open) = (r.Close, n => Open(r, n));
                 }
                 else
                 {
                     var r = new PdfRendererPreV(_file, load);
-                    (_renderer, _open) = (r, n => Open(r, n));
+                    (_closeRenderer, _open) = (r.Close, n => Open(r, n));
                 }
             }
         }
@@ -78,17 +79,17 @@ public sealed class PdfPages : IDisposable
         Directory.SetLastWriteTimeUtc(_folder, DateTime.UtcNow);
     }
 
-    private static (int, int, Action<Bitmap>, IDisposable) Open(PdfRenderer renderer, int n)
+    private static (int, int, Action<Bitmap>, Action) Open(PdfRenderer renderer, int n)
     {
         var page = renderer.OpenPage(n)!;
-        return (page.Width, page.Height, b => page.Render(b, null, null, PdfRenderMode.ForDisplay), page);
+        return (page.Width, page.Height, b => page.Render(b, null, null, PdfRenderMode.ForDisplay), page.Close);
     }
 
-    private static (int, int, Action<Bitmap>, IDisposable) Open(PdfRendererPreV renderer, int n)
+    private static (int, int, Action<Bitmap>, Action) Open(PdfRendererPreV renderer, int n)
     {
         var page = renderer.OpenPage(n)!;
         var how = new RenderParams.Builder((int)RenderParamsRenderMode.ForDisplay).Build();
-        return (page.Width, page.Height, b => page.Render(b, null, null, how), page);
+        return (page.Width, page.Height, b => page.Render(b, null, null, how), page.Close);
     }
 
     /// <summary>Wider than the screen so a page stays sharp when zoomed, by less on phones with little memory.</summary>
@@ -126,25 +127,32 @@ public sealed class PdfPages : IDisposable
     {
         try
         {
-            var (pageWidth, pageHeight, draw, page) = _open(number - 1);
-            using var _ = page;
-            var w = _width;
-            var h = (int)Math.Round(pageHeight * (double)w / Math.Max(1, pageWidth));
-            if (h > MaxEdge)
-                (w, h) = ((int)Math.Round((double)w * MaxEdge / h), MaxEdge);
-            using var bitmap = Bitmap.CreateBitmap(Math.Max(1, w), Math.Max(1, h), Bitmap.Config.Argb8888!)!;
+            var (pageWidth, pageHeight, draw, close) = _open(number - 1);
             try
             {
-                // PDF pages are clear where nothing is drawn; paper is white.
-                bitmap.EraseColor(global::Android.Graphics.Color.White);
-                draw(bitmap);
-                using (var stream = File.Create(file + ".tmp"))
+                var w = _width;
+                var h = (int)Math.Round(pageHeight * (double)w / Math.Max(1, pageWidth));
+                if (h > MaxEdge)
+                    (w, h) = ((int)Math.Round((double)w * MaxEdge / h), MaxEdge);
+                using var bitmap = Bitmap.CreateBitmap(Math.Max(1, w), Math.Max(1, h), Bitmap.Config.Argb8888!)!;
+                try
+                {
+                    // PDF pages are clear where nothing is drawn; paper is white.
+                    bitmap.EraseColor(global::Android.Graphics.Color.White);
+                    draw(bitmap);
+                    using var stream = File.Create(file + ".tmp");
                     bitmap.Compress(Bitmap.CompressFormat.Jpeg!, 85, stream);
+                }
+                finally
+                {
+                    // A page takes 10 to 25 MB, so it is given back at once and not when the collector gets to it.
+                    bitmap.Recycle();
+                }
             }
             finally
             {
-                // A page takes 10 to 25 MB, so it is given back at once and not when the collector gets to it.
-                bitmap.Recycle();
+                // Android draws one page at a time and refuses the next one until this one is closed.
+                close();
             }
             File.Move(file + ".tmp", file, overwrite: true);
             return true;
@@ -182,7 +190,7 @@ public sealed class PdfPages : IDisposable
         {
             await _one.WaitAsync();
             _closed = true;
-            _renderer.Dispose();
+            _closeRenderer();
             _file.Close();
             if (_private && Directory.Exists(_folder))
                 Directory.Delete(_folder, true);

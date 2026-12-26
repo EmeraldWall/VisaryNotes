@@ -71,7 +71,7 @@ public static class BottomSheet
         Action? submit = null;
         entry.Completed += (_, _) => submit?.Invoke();
         var result = await ShowAsync(page, title, message, [], accept, T("Cancel"), field, onOpen: s => submit = s);
-        entry.Unfocus();
+        entry.PutAway();
         // A password may start or end with a space.
         var text = password ? entry.Text : entry.Text?.Trim();
         return result == Accepted && !string.IsNullOrEmpty(text) ? text : null;

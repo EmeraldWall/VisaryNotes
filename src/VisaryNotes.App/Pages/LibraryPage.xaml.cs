@@ -227,6 +227,8 @@ public partial class LibraryPage : ContentPage
     private async Task SetSearching(bool on)
     {
         _search++;
+        if (!on)
+            SearchEntry.PutAway();
         Pill.IsVisible = !on;
         SearchRow.IsVisible = on;
         if (on)
@@ -236,7 +238,6 @@ public partial class LibraryPage : ContentPage
         else
         {
             SearchEntry.Text = "";
-            SearchEntry.Unfocus();
             await LoadAsync();
         }
     }

@@ -220,7 +220,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         var line = text.AsSpan(0, Body.Selection.Start).Count('\n');
         var task = NoteTasks.Parse(text).FirstOrDefault(t => t.Line == line);
         var label = task?.Text ?? text.Split('\n')[line].Trim().TrimStart('-', '*', '+', ' ');
-        Body.Unfocus();
+        Body.PutAway();
         if (await ReminderService.AskAsync(this, label, task is null ? null : NoteTasks.ReminderAt(task), Dock) is { } when)
         {
             var changed = NoteTasks.SetDue(text, line, when.At);
@@ -315,10 +315,10 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         await SaveAsync();
         var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(Body.Text ?? ""), ViewMode.Reading, new ReaderSettings(_themes.Current, _settings.ReadingFontSize, TaskBoxes: true));
         Preview.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
+        Body.PutAway();
         Body.IsVisible = false;
         ToolbarGlass.IsVisible = false;
         PreviewHost.IsVisible = true;
-        Body.Unfocus();
         BuildPill();
         _chromeSync?.Sync();
     }
@@ -350,7 +350,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     {
         await SaveAsync();
         // The sheet rises from the bottom edge, so the keyboard goes away first.
-        Body.Unfocus();
+        Body.PutAway();
         var title = _note.Title.Length > 0 ? _note.Title : T("Note");
         // Word comes first: it is what most people can open.
         await BottomSheet.MenuAsync(this, T("Share as"), null,
