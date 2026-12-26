@@ -23,7 +23,8 @@
         <!-- Act zone: action pill above the view switch. -->
         <VerticalStackLayout x:Name="Dock" VerticalOptions="End">
             <Grid x:Name="PillRow" Padding="{StaticResource InsetPillRow}">
-                <controls:ActionPill x:Name="Pill" />
+                <!-- Shown once the file is open and there is something to do with it. -->
+                <controls:ActionPill x:Name="Pill" IsVisible="False" />
             </Grid>
             <!-- Find in document: field, match count, previous, next, close. Replaces the pill while open. -->
             <controls:GlassView x:Name="FindBar" IsVisible="False">
@@ -37,7 +38,7 @@
                     <controls:Pressable x:Name="FindClose" Grid.Column="4" WidthRequest="{StaticResource HControl}" HeightRequest="{StaticResource HControl}" SemanticProperties.Description="{l:T 'Close find'}" />
                 </Grid>
             </controls:GlassView>
-            <controls:GlassView x:Name="ModeBar">
+            <controls:GlassView x:Name="ModeBar" IsVisible="False">
                 <controls:Segments x:Name="Modes" Margin="{StaticResource InsetBar}" />
             </controls:GlassView>
         </VerticalStackLayout>

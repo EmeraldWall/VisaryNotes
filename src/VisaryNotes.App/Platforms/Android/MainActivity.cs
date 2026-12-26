@@ -109,9 +109,10 @@ public class MainActivity : MauiAppCompatActivity
         try
         {
             own = resolver.GetType(uri);
-            using var cursor = resolver.Query(uri, [IOpenableColumns.DisplayName], null, null, null);
+            var cursor = resolver.Query(uri, [IOpenableColumns.DisplayName], null, null, null);
             if (cursor is not null && cursor.MoveToFirst())
                 name = cursor.GetString(0);
+            cursor?.Close();
         }
         catch (Java.Lang.Throwable)
         {

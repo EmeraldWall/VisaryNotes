@@ -13,7 +13,11 @@ namespace VisaryNotes.App.Platforms.Android.Handlers;
 /// <summary>Adds a <see cref="SelectionWebView"/>'s actions to the system text selection toolbar.</summary>
 public sealed class SelectionWebViewHandler : WebViewHandler
 {
-    protected override global::Android.Webkit.WebView CreatePlatformView() => new SelectionPlatformWebView(this, Context);
+    /// <summary>The view fills its place. Without that Android tells the page that the screen has no height (100vh is 0).</summary>
+    protected override global::Android.Webkit.WebView CreatePlatformView() => new SelectionPlatformWebView(this, Context)
+    {
+        LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+    };
 
     private sealed class SelectionPlatformWebView(WebViewHandler handler, Context context) : MauiWebView(handler, context)
     {

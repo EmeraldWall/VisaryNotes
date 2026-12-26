@@ -39,7 +39,12 @@ public static class NoteWebView
         return web;
     }
 
+    /// <summary>
+    /// Android may report the page the app has just handed over as about:blank. Cancelling that would stop the page
+    /// halfway, and leave it empty.
+    /// </summary>
     public static bool IsOwnPage(string url) =>
+        url.StartsWith("about:blank", StringComparison.Ordinal) ||
         url.StartsWith("file:///android_asset/", StringComparison.Ordinal) || url.StartsWith("data:text/html", StringComparison.Ordinal);
 
     /// <summary>Links open in the browser, the mail app or the dialler, never inside the app.</summary>
