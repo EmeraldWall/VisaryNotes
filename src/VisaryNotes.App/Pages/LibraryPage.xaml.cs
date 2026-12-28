@@ -23,6 +23,8 @@ public sealed class LibraryRow : INotifyPropertyChanged
     // The tile before it says what kind of file it is, so the ending is left out.
     public string Title => Item.IsDocument ? Path.GetFileNameWithoutExtension(Item.Title) : Item.Title;
     public string Snippet => Item.Snippet;
+    /// <summary>What was searched for, to mark it in the line below the name.</summary>
+    public string Query { get; init; } = "";
     // A task shows when it is due; an overdue one says so in words and in ink, not by colour alone.
     public string DateText => Item.IsTask
         ? Item.Due is { } due ? due < DateTime.Now ? T("Late, {0}", BottomSheet.When(due)) : BottomSheet.When(due) : ""
@@ -114,7 +116,6 @@ public partial class LibraryPage : ContentPage
         InitializeComponent();
 
         Header.Trailing = Pressable.Quiet(Icons.Make(Icons.Settings), T("Settings"), () => _ = Go.ToAsync("settings"));
-        CancelSearch.Content = Icons.Make(Icons.Close);
         CancelSearch.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await SetSearching(false)) });
         ContinueMore.Content = Icons.Make(Icons.MoreVertical, "Soft");
         ContinueMore.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await ContinueActionsAsync()) });
@@ -224,11 +225,11 @@ public partial class LibraryPage : ContentPage
         Message.IsVisible = message.Length > 0;
     }
 
-    private void Show(IReadOnlyList<LibraryItem> items, int? continueId = null)
+    private void Show(IReadOnlyList<LibraryItem> items, int? continueId = null, string query = "")
     {
         var height = _settings.RowHeight;
         var snippet = _settings.Density != Density.Dense;
-        var rows = items.Select(i => new LibraryRow { Item = i, RowHeight = height, ShowSnippet = snippet && i.Snippet.Length > 0, IsSelecting = _selecting }).ToList();
+        var rows = items.Select(i => new LibraryRow { Item = i, Query = query, RowHeight = height, ShowSnippet = snippet && i.Snippet.Length > 0, IsSelecting = _selecting }).ToList();
         _continue = _selecting ? null : rows.FirstOrDefault(r => r.Item.IsDocument && r.Item.Id == continueId);
         ContinueCard.IsVisible = _continue is not null;
         if (_continue is not null)
@@ -267,7 +268,7 @@ public partial class LibraryPage : ContentPage
         if (search != _search || !SearchBar.IsVisible)
             return;
         EmptyText.IsVisible = false;
-        Show(found);
+        Show(found, query: text);
         Header.Caption = N(found.Count, "1 result", "{0} results");
         Say(found.Count > 0 ? "" : T("Nothing found. Search looks at names and at the words inside notes and documents."));
     }

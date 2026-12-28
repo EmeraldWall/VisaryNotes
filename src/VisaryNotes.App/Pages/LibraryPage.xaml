@@ -82,7 +82,7 @@
                                     <Label Text="{Binding Title}" Style="{StaticResource Body}" />
                                     <Label Grid.Column="1" Text="{Binding DateText}" Style="{StaticResource Caption}" TextColor="{Binding DateInk}" VerticalOptions="Center" />
                                 </Grid>
-                                <Label Text="{Binding Snippet}" Style="{StaticResource Second}" IsVisible="{Binding ShowSnippet}" />
+                                <controls:FoundLabel Line="{Binding Snippet}" Query="{Binding Query}" Style="{StaticResource Second}" IsVisible="{Binding ShowSnippet}" />
                             </VerticalStackLayout>
                         </controls:PressRow>
                         <controls:Pressable Grid.Column="1" Style="{StaticResource IconButton}" VerticalOptions="Center" IsVisible="{Binding NotSelecting}"
@@ -109,7 +109,9 @@
                         <Entry x:Name="SearchEntry" Placeholder="{l:T 'Search notes and documents'}" ReturnType="Search" ClearButtonVisibility="WhileEditing"
                                SemanticProperties.Description="{l:T 'Search notes and documents'}" />
                     </controls:Field>
-                    <controls:Pressable x:Name="CancelSearch" Grid.Column="1" Style="{StaticResource IconButton}" SemanticProperties.Description="{l:T 'Cancel search'}" />
+                    <controls:Pressable x:Name="CancelSearch" Grid.Column="1" Style="{StaticResource IconButton}" SemanticProperties.Description="{l:T 'Cancel search'}">
+                        <Label Text="{l:T 'Cancel'}" Style="{StaticResource LinkText}" />
+                    </controls:Pressable>
                 </Grid>
             </controls:Bar>
         </Grid>
