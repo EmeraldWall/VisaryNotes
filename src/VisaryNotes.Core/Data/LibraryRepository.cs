@@ -419,22 +419,20 @@ public sealed class LibraryRepository
     public async Task<IReadOnlyList<LibraryItem>> SearchAsync(string query)
     {
         await InitAsync().ConfigureAwait(false);
-        var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(t => t.Replace("\"", ""))
-            .Where(t => t.Length > 0)
-            .ToList();
+        var terms = FoundWords.Terms(query);
         if (terms.Count == 0)
             return await GetLibraryAsync(LibraryFilter.All).ConfigureAwait(false);
 
         // Each term is quoted so user input can never be parsed as FTS syntax, and prefix matched.
         var match = string.Join(" ", terms.Select(t => $"\"{t}\"*"));
-        var ids = await _db.QueryScalarsAsync<int>("SELECT rowid FROM note_search WHERE note_search MATCH ? ORDER BY rank LIMIT 200", match).ConfigureAwait(false);
+        var inNotes = await _db.QueryAsync<SearchHit>(
+            "SELECT rowid AS Id, snippet(note_search, 1, '', '', '\u2026', 14) AS Words FROM note_search WHERE note_search MATCH ? ORDER BY rank LIMIT 200", match).ConfigureAwait(false);
         var notes = new List<LibraryItem>();
-        foreach (var id in ids)
+        foreach (var hit in inNotes)
         {
-            var n = await _db.FindAsync<Note>(id).ConfigureAwait(false);
+            var n = await _db.FindAsync<Note>(hit.Id).ConfigureAwait(false);
             if (n is { DeletedAt: null })
-                notes.Add(new LibraryItem(LibraryItemKind.Note, n.Id, n.Title, Snippet(n.Body), "MD", n.UpdatedAt, false, n.Pinned));
+                notes.Add(new LibraryItem(LibraryItemKind.Note, n.Id, n.Title, FoundWords.Near(FoundWords.Plain(hit.Words ?? ""), query), "MD", n.UpdatedAt, false, n.Pinned));
         }
         // Documents match by name or by any word inside them. A name match comes first; a match inside shows its words.
         var docs = await _db.Table<DocumentEntry>().Where(d => d.InLibrary).ToListAsync().ConfigureAwait(false);
@@ -447,7 +445,7 @@ public sealed class LibraryRepository
         {
             var found = inside.TryGetValue(d.Id, out var words) && terms.Any(t => words.Contains(t, StringComparison.OrdinalIgnoreCase));
             notes.Add(new LibraryItem(LibraryItemKind.Document, d.Id, d.DisplayName,
-                found ? string.Join(' ', words!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : SizeText(d),
+                found ? FoundWords.Near(words!, query) : SizeText(d),
                 DocumentLoader.Badge(d.Kind), d.LastOpenedAt, false, false, Find: found ? query.Trim() : null));
         }
         return notes;
