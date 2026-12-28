@@ -40,11 +40,11 @@ Select a passage in a document to highlight it or quote it into a note. Every qu
 
 ## Made for one hand
 
-The main buttons sit in a floating bar within reach of your thumb. Swipe it to the left or right to suit the hand you use.
+The main buttons sit in one bar at the bottom, within reach of your thumb. Settings puts the main one on the left, in the centre or on the right.
 
 ## Themes and widgets
 
-* Seven themes: Daylight, Sepia, Dusk, Night, OLED, and High Contrast in light and dark.
+* Seven themes: Daylight, Sepia, Dusk, Night, Black, and High Contrast in light and dark.
 * Home screen widgets to start a note or checklist in one tap, and to continue reading.
 
 ## Private by design
