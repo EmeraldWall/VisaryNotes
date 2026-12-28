@@ -497,11 +497,34 @@
       if (active && place - n > 0.002) { var st = sheetState(active); goRow(n + 1, st.first + Math.round((place - n) * (st.count - st.first))); }
       return;
     }
-    if (!pages.length) { window.scrollTo(0, f * (document.documentElement.scrollHeight - window.innerHeight)); return; }
+    if (f > 0.01) showPlace(6);
+    if (!pages.length) {
+      var room = document.documentElement.scrollHeight - window.innerHeight;
+      // A file that nearly fits the screen always opens at its first line.
+      window.scrollTo(0, room < window.innerHeight / 2 ? 0 : f * room);
+      return;
+    }
     if (f <= 0) { askPages(); return; }
     var at = Math.min(pages.length - 0.001, f * pages.length), page = Math.floor(at);
     window.vnGoPage(page + 1, at - page);
   };
+  // One stroke of the highlighter on the line where the reader stopped. Pages sent later are waited for.
+  function showPlace(tries) {
+    setTimeout(function () {
+      if (window.scrollY < 40) return;
+      var y = topInset(), all = document.querySelectorAll('.reading p,.reading li,.reading h1,.reading h2,.reading h3');
+      for (var i = 0; i < all.length; i++) {
+        var top = all[i].getBoundingClientRect().top;
+        if (top > window.innerHeight * 0.6) break;
+        if (top < y || !all[i].textContent.trim()) continue;
+        var place = all[i];
+        place.classList.add('vn-place');
+        setTimeout(function () { place.classList.remove('vn-place'); }, 2800);
+        return;
+      }
+      if (tries > 0) showPlace(tries - 1);
+    }, 250);
+  }
   var idle, busy;
   window.addEventListener('scroll', function () {
     if (!busy) busy = setTimeout(function () { busy = 0; askPages(); moreRows(); }, 80);

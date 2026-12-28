@@ -1,47 +1,70 @@
-using Microsoft.Maui.Controls.Shapes;
-
 namespace VisaryNotes.App.Controls;
 
-/// <summary>Stroke icons on a 24 by 24 grid with square caps, matching the prototype.</summary>
+/// <summary>
+/// Microsoft's Fluent System Icons, regular weight, as characters of the small font made by tools/design/icons.py.
+/// Generated together with the font. Do not edit.
+/// </summary>
 public static class Icons
 {
-    public const string Back = "M15 5L8 12L15 19";
-    public const string Forward = "M9 5L16 12L9 19";
-    public const string Search = "M10.5 4A6.5 6.5 0 1 0 10.5 17A6.5 6.5 0 1 0 10.5 4ZM20 20L15.2 15.2";
-    public const string Plus = "M12 5V19M5 12H19";
-    public const string Folder = "M3 6H9L11 8H21V19H3Z";
-    public const string Notes = "M4 3H20V21H4ZM8 8H16M8 12H16M8 16H13";
-    public const string Share = "M12 3V15M7 8L12 3L17 8M5 14V20H19V14";
-    public const string Preview = "M2 12C2 12 6 5 12 5C18 5 22 12 22 12C22 12 18 19 12 19C6 19 2 12 2 12ZM10 10H14V14H10Z";
-    public const string Settings = "M4 7H14M18 7H20M4 17H8M12 17H20M14 5H18V9H14ZM8 15H12V19H8Z";
-    public const string Close = "M6 6L18 18M18 6L6 18";
-    public const string Edit = "M4 20H8L19 9L15 5L4 16ZM13 7L17 11";
-    public const string Check = "M5 12L9 16L19 6";
-    public const string More = "M5 12H6M11.5 12H12.5M18 12H19";
-    public const string Undo = "M8 5L4 9L8 13M4 9H14A5.5 5.5 0 0 1 14 20H9";
-    public const string Redo = "M16 5L20 9L16 13M20 9H10A5.5 5.5 0 0 0 10 20H15";
-    public const string Up = "M6 15L12 9L18 15";
-    public const string Down = "M6 9L12 15L18 9";
-    public const string Link = "M9.5 14.5L14.5 9.5M11 7L12.5 5.5A4.25 4.25 0 0 1 18.5 11.5L17 13M13 17L11.5 18.5A4.25 4.25 0 0 1 5.5 12.5L7 11";
-    public const string Alarm = "M12 5A7.5 7.5 0 1 0 12 20A7.5 7.5 0 1 0 12 5ZM12 9V13L14.5 15M3 6L6 3M21 6L18 3";
-    public const string Quote = "M6 17H10V11H7C7 9 8 8 10 8V6C7 6 5 8 5 11V17ZM14 17H18V11H15C15 9 16 8 18 8V6C15 6 13 8 13 11V17Z";
+    public const string Alarm = "\U0000F2E2";
+    public const string Back = "\U0000F15C";
+    public const string Bold = "\U0000F7A5";
+    public const string Bullets = "\U0000ECDA";
+    public const string Calendar = "\U0000E24F";
+    public const string BoxOff = "\U0000F292";
+    public const string BoxOn = "\U0000F28E";
+    public const string Check = "\U0000F295";
+    public const string Checklist = "\U0000EC93";
+    public const string CleanUp = "\U0000F202";
+    public const string Close = "\U0000F36A";
+    public const string Code = "\U0000F2F0";
+    public const string Contents = "\U0000F7AF";
+    public const string Copy = "\U0000F32C";
+    public const string Delete = "\U0000F34D";
+    public const string Density = "\U0000F7F7";
+    public const string Down = "\U0000F2A4";
+    public const string Edit = "\U0000F3DE";
+    public const string Folder = "\U0000F42F";
+    public const string Forward = "\U0000F2B1";
+    public const string GoToPage = "\U0000F3A4";
+    public const string Hand = "\U0000E6E0";
+    public const string Heading = "\U0000ED20";
+    public const string Highlight = "\U0000F47D";
+    public const string Import = "\U0000F15A";
+    public const string Italic = "\U0000F7F5";
+    public const string Language = "\U0000F4F4";
+    public const string Licence = "\U0000E558";
+    public const string Link = "\U0000F4E5";
+    public const string Minus = "\U0000EBD1";
+    public const string More = "\U0000E825";
+    public const string MoreVertical = "\U0000F557";
+    public const string Notes = "\U0000F56C";
+    public const string Pin = "\U0000F602";
+    public const string Plus = "\U0000F10A";
+    public const string Preview = "\U0000E179";
+    public const string Previous = "\U0000F2AB";
+    public const string Quote = "\U0000F801";
+    public const string Redo = "\U0000F16F";
+    public const string RemoveReminder = "\U0000F119";
+    public const string Rename = "\U0000F66A";
+    public const string Restore = "\U0000F140";
+    public const string Save = "\U0000F680";
+    public const string Search = "\U0000F690";
+    public const string Select = "\U0000E84D";
+    public const string Send = "\U0000F69A";
+    public const string Settings = "\U0000F6AA";
+    public const string Share = "\U0000F6B2";
+    public const string Shield = "\U0000F6BF";
+    public const string TextSize = "\U0000F7E7";
+    public const string Theme = "\U0000F33C";
+    public const string Undo = "\U0000F19A";
+    public const string Unpin = "\U0000F604";
+    public const string Up = "\U0000F2B7";
 
-    public static Microsoft.Maui.Controls.Shapes.Path Make(string data, string brushKey = "InkBrush", double size = 24)
+    public static Label Make(string icon, string color = "Ink")
     {
-        var path = new Microsoft.Maui.Controls.Shapes.Path
-        {
-            Data = (Geometry)new PathGeometryConverter().ConvertFromInvariantString(data)!,
-            StrokeThickness = 2,
-            StrokeLineCap = PenLineCap.Square,
-            StrokeLineJoin = PenLineJoin.Miter,
-            WidthRequest = size,
-            HeightRequest = size,
-            Aspect = Stretch.None,
-            InputTransparent = true,
-            HorizontalOptions = LayoutOptions.Center,
-            VerticalOptions = LayoutOptions.Center
-        };
-        path.SetDynamicResource(Shape.StrokeProperty, brushKey);
-        return path;
+        var label = new Label { Text = icon, Style = (Style)Application.Current!.Resources["Icon24"] };
+        label.SetDynamicResource(Label.TextColorProperty, color);
+        return label;
     }
 }

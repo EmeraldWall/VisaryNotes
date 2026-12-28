@@ -38,12 +38,6 @@ public sealed class SettingsService
         set => Preferences.Set("density", value.ToString());
     }
 
-    public bool ReduceTransparency
-    {
-        get => Preferences.Get("reduceTransparency", false);
-        set => Preferences.Set("reduceTransparency", value);
-    }
-
     public double ReadingFontSize
     {
         get => Preferences.Get("readingFontSize", DefaultReadingFontSize);

@@ -6,41 +6,43 @@ namespace VisaryNotes.Core.Theming;
 /// <summary>One colour theme from tools/design/themes.json.</summary>
 public sealed class Theme
 {
-    public Theme(string name, IReadOnlyDictionary<string, string> colors, GlassTokens glass)
+    public Theme(string name, IReadOnlyDictionary<string, string> colors)
     {
         Name = name;
         Colors = colors;
         IsDark = Contrast.Luminance(Contrast.Parse(colors["paper"])) < 0.2;
         IsHighContrast = name.StartsWith("High Contrast", StringComparison.Ordinal);
-        GlassAlpha = IsHighContrast ? 1.0 : IsDark ? glass.AlphaBaseDark : glass.AlphaBaseLight;
-        GlassAlphaMax = IsHighContrast ? 1.0 : IsDark ? glass.AlphaMaxDark : glass.AlphaMaxLight;
-        GlassRimExtra = IsHighContrast ? 0 : glass.AlphaRimExtra;
     }
 
     public string Name { get; }
     public IReadOnlyDictionary<string, string> Colors { get; }
     public bool IsDark { get; }
     public bool IsHighContrast { get; }
-    public double GlassAlpha { get; }
-    public double GlassAlphaMax { get; }
-    public double GlassRimExtra { get; }
 
     public string this[string key] => Colors[key];
 
+    /// <summary>What a document is read on.</summary>
     public string Paper => Colors["paper"];
+    /// <summary>The page behind everything else.</summary>
+    public string Base => Colors["base"];
+    /// <summary>A surface that lies on the page, such as a settings card or a menu.</summary>
+    public string Card => Colors["card"];
     public string Desk => Colors["desk"];
     public string Ink => Colors["ink"];
     public string Soft => Colors["soft"];
-    public string Glass => Colors["glass"];
     public string Accent => Colors["accent"];
     public string AccentText => Colors["accentText"];
     public string OnAccent => Colors["onAccent"];
     public string Highlight => Colors["hl"];
     public string Selection => Colors["sel"];
+    /// <summary>The outline of a control that needs one to be seen, at least 3 to 1.</summary>
     public string Line => Colors["line"];
-}
 
-public sealed record GlassTokens(double AlphaBaseLight, double AlphaBaseDark, double AlphaMaxLight, double AlphaMaxDark, double AlphaRimExtra);
+    /// <summary>
+    /// Thin lines between things: ink at a low strength, as in WinUI 3. The High Contrast themes draw them in full.
+    /// </summary>
+    public double HairAlpha => IsHighContrast ? 1 : IsDark ? 0.14 : 0.12;
+}
 
 /// <summary>Loads the embedded design tokens so the app uses exactly the values the design checks measure.</summary>
 public static class ThemeCatalog
@@ -61,14 +63,6 @@ public static class ThemeCatalog
 
     private static IReadOnlyList<Theme> Load()
     {
-        var glass = TokenDoc.Value.RootElement.GetProperty("glass");
-        var g = new GlassTokens(
-            glass.GetProperty("alpha-base-light").GetDouble(),
-            glass.GetProperty("alpha-base-dark").GetDouble(),
-            glass.GetProperty("alpha-max-light").GetDouble(),
-            glass.GetProperty("alpha-max-dark").GetDouble(),
-            glass.GetProperty("alpha-rim-extra").GetDouble());
-
         using var doc = JsonDocument.Parse(ReadResource("VisaryNotes.themes.json"));
         var list = new List<Theme>();
         foreach (var t in doc.RootElement.EnumerateObject())
@@ -76,7 +70,7 @@ public static class ThemeCatalog
             var colors = t.Value.EnumerateObject()
                 .Where(p => p.Value.ValueKind == JsonValueKind.String)
                 .ToDictionary(p => p.Name, p => p.Value.GetString()!);
-            list.Add(new Theme(t.Name, colors, g));
+            list.Add(new Theme(t.Name, colors));
         }
         return list;
     }
@@ -116,7 +110,4 @@ public static class Contrast
     }
 
     public static double Ratio(string a, string b) => Ratio(Parse(a), Parse(b));
-
-    public static double[] Over(double[] fg, double alpha, double[] bg) =>
-        [alpha * fg[0] + (1 - alpha) * bg[0], alpha * fg[1] + (1 - alpha) * bg[1], alpha * fg[2] + (1 - alpha) * bg[2]];
 }

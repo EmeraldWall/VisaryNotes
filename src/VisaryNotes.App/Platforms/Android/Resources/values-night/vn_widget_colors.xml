@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dark widget frost: 0.85 over Dusk glass. -->
+<!-- The same card in the Dusk colours. -->
 <resources>
-    <color name="vn_widget_frost">#D9232628</color>
+    <color name="vn_widget_card">#F2242729</color>
     <color name="vn_widget_ink">#ECEDEE</color>
     <color name="vn_widget_soft">#B9BEC3</color>
     <color name="vn_widget_line">#7B8288</color>
     <color name="vn_widget_accent">#5ACBA4</color>
     <color name="vn_widget_on_accent">#06261C</color>
+    <color name="vn_widget_hair">#24ECEDEE</color>
 </resources>

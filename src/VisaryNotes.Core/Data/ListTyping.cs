@@ -28,6 +28,17 @@ public static partial class ListTyping
         return new TextChange(at, "", m.Groups[1].Value + marker);
     }
 
+    /// <summary>
+    /// The first line a person writes in a new note is its title, so it becomes the note's heading. Null when the line is
+    /// empty, long enough to be a sentence, or already something else, such as a list item.
+    /// </summary>
+    public static TextChange? TitleLine(string text)
+    {
+        var end = text.IndexOf('\n');
+        var line = (end < 0 ? text : text[..end]).TrimEnd();
+        return line.Length is 0 or > 100 || line[0] is '#' or '>' or '`' or '|' or ' ' or '[' or '!' || Item().IsMatch(line) ? null : new TextChange(0, "", "# ");
+    }
+
     [GeneratedRegex(@"^(\s*)(#{1,6} |> |[-*+] \[[ xX]\] |[-*+] |\d{1,9}[.)] )?")]
     private static partial Regex Marker();
 

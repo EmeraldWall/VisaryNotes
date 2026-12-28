@@ -23,7 +23,6 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     private CancellationTokenSource? _saveDelay;
     private Window? _window;
     private bool _loaded;
-    private WebChrome? _chromeSync;
     private WebView? _preview;
 
     public EditorPage(LibraryRepository repo, SettingsService settings, ThemeService themes)
@@ -35,19 +34,17 @@ public partial class EditorPage : ContentPage, IQueryAttributable
 
         BuildToolbar();
         Body.TextChanged += (_, e) => OnTextChanged(e.NewTextValue ?? "");
-        Dock.SizeChanged += (_, _) =>
-        {
-            // The text starts below the strip and ends above the pill and toolbar, so no bar covers it at rest.
-            var side = ThemeCatalog.Token("space", "sp-6");
-            Body.Margin = new Thickness(side, ThemeCatalog.Token("size", "h-strip") + ThemeCatalog.Token("space", "sp-4"), side, Dock.Height);
-        };
-        BuildPill();
+        Commands.SetActions(new BarAction(Icons.Share, T("Share"), ShareAsync), new BarAction(Icons.Edit, T("Edit"), TogglePreviewAsync, IsPrimary: true));
+        ShowTools();
     }
 
     private bool _openedToRead;
 
     /// <summary>What a new checklist starts with. Left as it is, there is nothing to save.</summary>
     private string? _template;
+
+    /// <summary>A note begun empty: its first line becomes its heading when Enter is pressed after it.</summary>
+    private bool _awaitsTitle;
 
     public async void ApplyQueryAttributes(IDictionary<string, object> query)
     {
@@ -61,7 +58,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         else if (query.TryGetValue("template", out var t) && t?.ToString() == "checklist")
             _note = new Note { Body = _template = $"# {T("Checklist")}\n\n- [ ] " };
         else
-            _note = new Note { Body = "# " };
+            _awaitsTitle = true;
 
         // Notes brought in from a computer can hold Windows line ends, which Android's editor counts differently.
         _note.Body = _note.Body.ReplaceLineEndings("\n");
@@ -69,7 +66,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         Body.Text = _note.Body;
         _loaded = true;
         ShowHistory();
-        SaveState.Text = _note.Id == 0 ? T("New note") : Status(T("Saved"));
+        ShowState(_note.Id == 0 ? "" : T("Saved"));
         if (_note.Id != 0 && query.TryGetValue("mode", out var mode) && mode?.ToString() == "view")
         {
             _openedToRead = true;
@@ -115,38 +112,42 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     /// <summary>The phone may end the app at any moment once it is not in front, so nothing waits for the autosave.</summary>
     private async void OnWindowDeactivated(object? sender, EventArgs e) => await SaveAsync();
 
-    /// <summary>Preview, or Edit while previewing, is the main action; Share is used less often.</summary>
-    private void BuildPill()
+    /// <summary>Writing has Preview and Share at the top and the formatting below; reading has Edit as its main action.</summary>
+    private void ShowTools()
     {
-        var previewing = PreviewHost.IsVisible;
-        Pill.SetActions(
-        [
-            new PillAction(Icons.Back, T("Back to Library"), () => Go.BackAsync(this)),
-            new PillAction(previewing ? Icons.Edit : Icons.Preview, previewing ? T("Edit") : T("Preview"), TogglePreviewAsync, IsPrimary: true),
-            new PillAction(Icons.Share, T("Share"), ShareAsync)
-        ]);
+        var reading = PreviewHost.IsVisible;
+        Top.Trailing = reading ? null : new HorizontalStackLayout
+        {
+            Children =
+            {
+                Pressable.Quiet(Icons.Make(Icons.Preview), T("Preview"), () => _ = TogglePreviewAsync()),
+                Pressable.Quiet(Icons.Make(Icons.Share), T("Share"), () => _ = ShareAsync())
+            }
+        };
+        Formatting.IsVisible = !reading;
+        Commands.IsVisible = reading;
     }
 
     private void BuildToolbar()
     {
-        Pressable Add(string label, string glyphOrIcon, Action apply, bool isIcon = false)
+        Pressable Add(string label, string icon, Action apply)
         {
-            var button = Pressable.Tool(isIcon ? Icons.Make(glyphOrIcon) : Pressable.Glyph(glyphOrIcon), label, apply);
+            var button = Pressable.Quiet(Icons.Make(icon), label, apply);
             Toolbar.Add(button);
             return button;
         }
 
-        _undo = Add(T("Undo"), Icons.Undo, () => Step(_history.Undo()), isIcon: true);
-        _redo = Add(T("Redo"), Icons.Redo, () => Step(_history.Redo()), isIcon: true);
-        Add(T("Checklist"), Icons.Check, () => LinePrefix("- [ ] "), isIcon: true);
-        Add(T("Bold"), "B", () => Wrap("**"));
-        Add(T("Heading"), "H", () => LinePrefix("## "));
-        Add(T("Bulleted list"), "•", () => LinePrefix("- "));
-        Add(T("Remind me"), Icons.Alarm, () => _ = RemindAsync(), isIcon: true);
-        Add(T("Quote"), Icons.Quote, () => LinePrefix("> "), isIcon: true);
-        Add(T("Italic"), "I", () => Wrap("*"));
-        Add(T("Link"), Icons.Link, () => Wrap("[", "](https://)"), isIcon: true);
-        Add(T("Code"), "{ }", () => Wrap("`"));
+        _undo = Add(T("Undo"), Icons.Undo, () => Step(_history.Undo()));
+        _redo = Add(T("Redo"), Icons.Redo, () => Step(_history.Redo()));
+        Add(T("Checklist"), Icons.Checklist, () => LinePrefix("- [ ] "));
+        Add(T("Bold"), Icons.Bold, () => Wrap("**"));
+        Add(T("Heading"), Icons.Heading, () => LinePrefix("## "));
+        Add(T("Bulleted list"), Icons.Bullets, () => LinePrefix("- "));
+        Add(T("Remind me"), Icons.Alarm, () => _ = RemindAsync());
+        Add(T("Quote"), Icons.Quote, () => LinePrefix("> "));
+        Add(T("Italic"), Icons.Italic, () => Wrap("*"));
+        Add(T("Link"), Icons.Link, () => Wrap("[", "](https://)"));
+        Add(T("Code"), Icons.Code, () => Wrap("`"));
         ShowHistory();
     }
 
@@ -160,7 +161,20 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         _history.Record(text);
         ShowHistory();
         ScheduleSave();
-        // After the change that is going on: Android does not allow another one inside it.
+        // The app's own additions wait for the change that is going on: Android does not allow another one inside it.
+        if (_awaitsTitle && text.Contains('\n'))
+        {
+            _awaitsTitle = false;
+            if (ListTyping.TitleLine(text) is { } title)
+            {
+                Dispatcher.Dispatch(() =>
+                {
+                    if (Body.Text == text)
+                        Body.Change(title, Body.Selection.Start + title.Inserted.Length);
+                });
+                return;
+            }
+        }
         if (change is { Inserted: "\n", Removed: "" } && ListTyping.AfterNewLine(text, change.Start + 1) is { } next)
             Dispatcher.Dispatch(() =>
             {
@@ -243,7 +257,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
 
     private void ScheduleSave()
     {
-        SaveState.Text = T("Editing");
+        ShowState(T("Editing"), counted: false);
         _saveDelay?.Cancel();
         var token = (_saveDelay = new CancellationTokenSource()).Token;
         Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(800), async () =>
@@ -254,10 +268,11 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     }
 
     /// <summary>Save state with a word count, as writing apps show, so progress is visible at a glance.</summary>
-    private string Status(string state)
+    private void ShowState(string state, bool counted = true)
     {
-        var words = TextCount.Words(Body.Text ?? "");
-        return words == 0 ? state : $"{state} · {N(words, "1 word", "{0} words")}";
+        Top.Title = _note.Id == 0 ? T("New note") : T("Note");
+        var words = counted ? TextCount.Words(Body.Text ?? "") : 0;
+        Top.Caption = words == 0 ? state : $"{state}, {N(words, "1 word", "{0} words")}";
     }
 
     private async Task SaveAsync()
@@ -272,7 +287,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
             var body = Body.Text ?? "";
             if (body == _note.Body && _note.Id != 0)
             {
-                SaveState.Text = Status(T("Saved"));
+                ShowState(T("Saved"));
                 return;
             }
             if (_note.Id == 0 && (body == _template || string.IsNullOrWhiteSpace(body.Trim('#', ' ', '\n'))))
@@ -286,12 +301,12 @@ public partial class EditorPage : ContentPage, IQueryAttributable
             catch (Exception)
             {
                 _note.Body = before;
-                SaveState.Text = T("Not saved");
+                ShowState(T("Not saved"), counted: false);
                 _ = Notice.ShowAsync(this, T("The note could not be saved. Check that the phone has free space."), T("Try again"), SaveAsync, Dock);
                 return;
             }
             if (Body.Text == body)
-                SaveState.Text = Status(T("Saved"));
+                ShowState(T("Saved"));
             // Only notes that have or had a reminder time can change what is scheduled.
             if (before.Contains("(@", StringComparison.Ordinal) || body.Contains("(@", StringComparison.Ordinal))
                 await ReminderService.RescheduleAsync();
@@ -313,8 +328,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         }
         PreviewHost.IsVisible = false;
         Body.IsVisible = true;
-        ToolbarGlass.IsVisible = true;
-        BuildPill();
+        ShowTools();
         // A note opened to read has no cursor yet. Writing goes on at its end.
         if (_openedToRead)
             StartWriting();
@@ -328,14 +342,12 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     {
         await SaveAsync();
         var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(Body.Text ?? "", sayTime: BottomSheet.When), ViewMode.Reading,
-            new ReaderSettings(_themes.Current, _settings.ReadingFontSize, TopInsetPx: Strip.Height, BottomInsetPx: Pill.Height, TaskBoxes: true));
+            new ReaderSettings(_themes.Current, _settings.ReadingFontSize, TaskBoxes: true));
         Preview.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
         Body.PutAway();
         Body.IsVisible = false;
-        ToolbarGlass.IsVisible = false;
         PreviewHost.IsVisible = true;
-        BuildPill();
-        _chromeSync?.Sync();
+        ShowTools();
     }
 
     private WebView Preview => _preview ??= CreatePreview();
@@ -345,8 +357,6 @@ public partial class EditorPage : ContentPage, IQueryAttributable
     {
         var web = NoteWebView.Create(onTask: TickAsync);
         PreviewHost.Content = web;
-        _chromeSync = new WebChrome(web, () => Strip, () => Dock);
-        _chromeSync.Track(Strip, Dock, Pill);
         return web;
     }
 
@@ -369,10 +379,10 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         var title = _note.Title.Length > 0 ? _note.Title : T("Note");
         // Word comes first: it is what most people can open.
         await BottomSheet.MenuAsync(this, T("Share as"), null,
-            new SheetOption(T("Word (.docx)"), () => Send(".docx", () => Core.Export.DocxWriter.FromMarkdown(_note.Body, title))),
-            new SheetOption(T("Plain text (.txt)"), () => Send(".txt", () => Text(MarkdownRenderer.ToPlainText(_note.Body)))),
-            new SheetOption(T("Markdown (.md)"), () => Send(".md", () => Text(_note.Body))),
-            new SheetOption(T("Web page (.html)"), () => Send(".html", () => Text(HtmlRenderer.Page(MarkdownRenderer.ToHtml(_note.Body, sayTime: BottomSheet.Date), ViewMode.Reading, new ReaderSettings(ThemeCatalog.Get("Daylight")))))));
+            new SheetOption(Icons.Licence, T("Word (.docx)"), () => Send(".docx", () => Core.Export.DocxWriter.FromMarkdown(_note.Body, title))),
+            new SheetOption(Icons.Notes, T("Plain text (.txt)"), () => Send(".txt", () => Text(MarkdownRenderer.ToPlainText(_note.Body)))),
+            new SheetOption(Icons.Notes, T("Markdown (.md)"), () => Send(".md", () => Text(_note.Body))),
+            new SheetOption(Icons.Code, T("Web page (.html)"), () => Send(".html", () => Text(HtmlRenderer.Page(MarkdownRenderer.ToHtml(_note.Body, sayTime: BottomSheet.Date), ViewMode.Reading, new ReaderSettings(ThemeCatalog.Get("Daylight")))))));
 
         static byte[] Text(string s) => System.Text.Encoding.UTF8.GetBytes(s);
 

@@ -90,6 +90,14 @@ public static partial class MarkdownRenderer
         return "Untitled";
     }
 
+    /// <summary>The note without the heading it starts with, for a place that shows its title already.</summary>
+    public static string WithoutTitle(string markdown)
+    {
+        var text = markdown.TrimStart('\n', '\r', ' ');
+        var end = text.IndexOf('\n');
+        return !text.StartsWith("# ", StringComparison.Ordinal) ? markdown : end < 0 ? "" : text[(end + 1)..];
+    }
+
     /// <summary>Markdown stripped to plain text for .txt export and search snippets.</summary>
     public static string ToPlainText(string markdown) => Markdown.ToPlainText(markdown, Pipeline).Trim();
 }

@@ -326,6 +326,11 @@ public static class DocumentLoader
         return (known ? Path.GetFileNameWithoutExtension(fileName) : fileName) + ext;
     }
 
+    /// <summary>A file size in the words people know from other apps, such as "340 KB" or "2.1 MB".</summary>
+    public static string SizeText(long bytes) => bytes < 1024 * 1024
+        ? $"{Math.Ceiling(bytes / 1024.0).ToString("0", Localization.L.Culture)} KB"
+        : $"{(bytes / (1024.0 * 1024)).ToString("0.#", Localization.L.Culture)} MB";
+
     public static string Badge(DocumentKind kind) => kind switch
     {
         DocumentKind.Markdown => "MD",

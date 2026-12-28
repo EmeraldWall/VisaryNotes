@@ -447,7 +447,7 @@ public sealed class LibraryRepository
         {
             var found = inside.TryGetValue(d.Id, out var words) && terms.Any(t => words.Contains(t, StringComparison.OrdinalIgnoreCase));
             notes.Add(new LibraryItem(LibraryItemKind.Document, d.Id, d.DisplayName,
-                found ? string.Join(' ', words!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : T("{0} document", DocumentLoader.Badge(d.Kind)),
+                found ? string.Join(' ', words!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)) : SizeText(d),
                 DocumentLoader.Badge(d.Kind), d.LastOpenedAt, false, false, Find: found ? query.Trim() : null));
         }
         return notes;
@@ -648,7 +648,7 @@ public sealed class LibraryRepository
     {
         var lines = body.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Skip(1);
         var first = lines.FirstOrDefault() ?? "";
-        first = first.TrimStart('#', '>', '-', '*', ' ').Replace("**", "").Replace("[ ]", "").Replace("[x]", "");
+        first = first.TrimStart('#', '>', '-', '*', ' ').Replace("**", "").Replace("[ ]", "").Replace("[x]", "").Trim();
         return first.Length > 120 ? first[..120] : first;
     }
 
@@ -663,6 +663,13 @@ public sealed class LibraryRepository
             parts.Add(N(highlights, "1 highlight", "{0} highlights"));
         if (linked)
             parts.Add(T("linked note"));
-        return parts.Count > 0 ? string.Join(", ", parts) : T("{0} document", DocumentLoader.Badge(d.Kind));
+        return parts.Count > 0 ? string.Join(", ", parts) : SizeText(d);
+    }
+
+    /// <summary>What there is to say about a file nobody has read or marked yet. Its type already shows beside its name.</summary>
+    private static string SizeText(DocumentEntry d)
+    {
+        var file = new FileInfo(d.Uri);
+        return file.Exists ? DocumentLoader.SizeText(file.Length) : "";
     }
 }

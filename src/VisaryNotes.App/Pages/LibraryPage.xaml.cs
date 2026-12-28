@@ -1,7 +1,9 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using VisaryNotes.App.Controls;
 using VisaryNotes.App.Services;
 using VisaryNotes.Core.Data;
+using VisaryNotes.Core.Theming;
 using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Pages;
@@ -18,19 +20,34 @@ public sealed class LibraryRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string Title => Item.Title;
+    // The tile before it says what kind of file it is, so the ending is left out.
+    public string Title => Item.IsDocument ? Path.GetFileNameWithoutExtension(Item.Title) : Item.Title;
     public string Snippet => Item.Snippet;
-    public string Badge => Item.Badge;
     // A task shows when it is due; an overdue one says so in words and in ink, not by colour alone.
     public string DateText => Item.IsTask
         ? Item.Due is { } due ? due < DateTime.Now ? T("Late, {0}", BottomSheet.When(due)) : BottomSheet.When(due) : ""
         : FormatDate(Item.UpdatedAt);
     public Color DateInk => Item.IsTask && Item.Due < DateTime.Now ? ThemeService.Res("Ink") : ThemeService.Res("Soft");
-    public string MoreLabel => T("More actions for {0}", Item.Title);
+    public string MoreLabel => T("More actions for {0}", Title);
 
-    // Documents get a filled badge, notes an outlined one, so the two kinds differ without relying on colour.
-    public Color BadgeFill => Item.IsDocument ? ThemeService.Res("Ink") : Colors.Transparent;
-    public Color BadgeInk => Item.IsDocument ? ThemeService.Res("Paper") : ThemeService.Res("Ink");
+    // A document says its type in a word and a colour. A note has an icon, or a pin when it is kept at the top.
+    public string Tile => Item.IsDocument ? Item.Badge : Item.Pinned ? Icons.Pin : Icons.Notes;
+    public string TileFont => Item.IsDocument ? "FigtreeSemiBold" : "Icons";
+    public double TileSize => ThemeCatalog.Token("size", "icon") * (Item.IsDocument ? 0.5 : 0.85);
+    public bool TileSpeaks => Item.IsDocument;
+    public Color TileInk => ThemeService.Res(!Item.IsDocument ? "Soft" : Item.Badge switch
+    {
+        "DOCX" or "DOC" or "ODT" or "RTF" => "Kind-word",
+        "XLSX" or "XLS" or "CSV" => "Kind-sheet",
+        "PPTX" or "PPT" => "Kind-slides",
+        "PDF" => "Kind-pdf",
+        _ => "Ink"
+    });
+
+    public bool ShowBox => _isSelecting || Item.IsTask;
+    public bool ShowTile => !ShowBox;
+    public string Box => _isSelected ? Icons.BoxOn : Icons.BoxOff;
+    public Color BoxInk => ThemeService.Res(_isSelected ? "Accent" : "Ink");
 
     public bool IsSelecting
     {
@@ -48,10 +65,6 @@ public sealed class LibraryRow : INotifyPropertyChanged
         get => _isSelected;
         set => Set(ref _isSelected, value);
     }
-
-    // Selected rows: a filled check box and a tinted row, so selection never depends on colour alone.
-    public Color CheckFill => _isSelected ? ThemeService.Res("Ink") : Colors.Transparent;
-    public Color RowFill => _isSelected ? ThemeService.Res("Selection") : ThemeService.Res("Paper");
 
     /// <summary>Every derived property depends on these two flags, so all bindings refresh together.</summary>
     private void Set(ref bool field, bool value)
@@ -84,9 +97,12 @@ public partial class LibraryPage : ContentPage
     private readonly ThemeService _themes;
     private readonly DocumentService _docs;
     private LibraryFilter _filter = LibraryFilter.All;
-    private int? _continueId;
-    private List<LibraryRow> _rows = [];
+    private ObservableCollection<LibraryRow> _rows = [];
+    /// <summary>The file on the Continue card. It has no row of its own while the card shows.</summary>
+    private LibraryRow? _continue;
     private bool _selecting;
+    /// <summary>Selection mode started from search results, and goes back to them.</summary>
+    private bool _searching;
     private int _search;
 
     public LibraryPage(LibraryRepository repo, SettingsService settings, ThemeService themes, DocumentService docs)
@@ -97,34 +113,30 @@ public partial class LibraryPage : ContentPage
         _docs = docs;
         InitializeComponent();
 
-        SettingsButton.Content = Icons.Make(Icons.Settings);
-        SettingsButton.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await Go.ToAsync("settings")) });
+        Header.Trailing = Pressable.Quiet(Icons.Make(Icons.Settings), T("Settings"), () => _ = Go.ToAsync("settings"));
         CancelSearch.Content = Icons.Make(Icons.Close);
         CancelSearch.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await SetSearching(false)) });
-        ContinueRow.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () =>
-        {
-            if (_continueId is { } id)
-                await Go.ToAsync($"reader?doc={id}");
-        }) });
+        ContinueMore.Content = Icons.Make(Icons.MoreVertical, "Soft");
+        ContinueMore.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await ContinueActionsAsync()) });
 
         Filters.SetItems(_tabs.Select(t => t.Label).ToList(), 0);
         Filters.SelectedChanged += async (_, i) =>
         {
             _filter = _tabs[i].Filter;
-            BuildPill();
             await LoadAsync();
         };
         SearchEntry.TextChanged += async (_, e) => await SearchAsync(e.NewTextValue);
-        ThemeService.Follow(List, () => List.ItemsSource = _rows.ToList());
+        ThemeService.Follow(List, () =>
+        {
+            List.ItemsSource = null;
+            List.ItemsSource = _rows;
+        });
 
         EmptyImport.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await ImportMarkdownAsync()) });
-        EmptyTrash.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await EmptyTrashAsync()) });
 
         SelectClose.Content = Icons.Make(Icons.Close);
         SelectClose.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => SetSelecting(false)) });
         SelectAll.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(ToggleSelectAll) });
-        SelectPrimary.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await BulkPrimaryAsync()) });
-        SelectSecond.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await BulkSecondAsync()) });
     }
 
     /// <summary>Once per start of the app, whichever Library page comes first.</summary>
@@ -134,7 +146,6 @@ public partial class LibraryPage : ContentPage
     {
         base.OnAppearing();
         _docs.Changed += OnDocumentsChanged;
-        BuildPill();
         await ReloadAsync();
         StartTime.Mark();
         if (_started)
@@ -159,64 +170,89 @@ public partial class LibraryPage : ContentPage
     public View NoticeAnchor => Dock;
 
     /// <summary>Shows the list again as it was: a search stays a search.</summary>
-    private Task ReloadAsync() => SearchRow.IsVisible ? SearchAsync(SearchEntry.Text) : LoadAsync();
+    private Task ReloadAsync() => SearchBar.IsVisible ? SearchAsync(SearchEntry.Text) : LoadAsync();
 
-    private void BuildPill()
+    private void BuildCommands()
     {
-        Pill.SetActions(
-        [
-            new PillAction(Icons.Folder, T("Open file"), OpenFileAsync),
-            _filter == LibraryFilter.Tasks
-                ? new PillAction(Icons.Plus, T("New task"), NewTaskAsync, IsPrimary: true)
-                : new PillAction(Icons.Plus, T("New note"), () => Go.ToAsync("editor"), IsPrimary: true),
-            new PillAction(Icons.Search, T("Search"), () => SetSearching(true))
-        ]);
+        var search = new BarAction(Icons.Search, T("Search"), () => SetSearching(true));
+        BarAction[] actions = _selecting ? SelectionActions() : _filter switch
+        {
+            LibraryFilter.Trash => _rows.Count == 0 ? [] : [new BarAction(Icons.Delete, T("Empty Trash"), EmptyTrashAsync)],
+            LibraryFilter.Tasks => [new BarAction(Icons.Folder, T("Open file"), OpenFileAsync), new BarAction(Icons.Plus, T("New task"), NewTaskAsync, IsPrimary: true), search],
+            _ => [new BarAction(Icons.Folder, T("Open file"), OpenFileAsync), new BarAction(Icons.Plus, T("New note"), () => Go.ToAsync("editor"), IsPrimary: true), search]
+        };
+        Commands.IsVisible = actions.Length > 0 && !SearchBar.IsVisible;
+        if (actions.Length > 0)
+            Commands.SetActions(actions);
     }
 
     private async Task LoadAsync()
     {
         var items = await _repo.GetLibraryAsync(_filter);
-        Show(items);
-        var (notes, docs) = await _repo.CountsAsync();
-        Counts.Text = N(notes, "1 note", "{0} notes") + ", " + N(docs, "1 document", "{0} documents");
-
         var cont = await _repo.GetContinueReadingAsync();
-        _continueId = cont?.Id;
-        ContinueRow.IsVisible = cont is not null && _filter is LibraryFilter.All or LibraryFilter.Documents;
+        Show(items, _filter is LibraryFilter.All or LibraryFilter.Documents ? cont?.Id : null);
         if (cont is not null)
         {
-            ContinueBadge.Text = Core.Documents.DocumentLoader.Badge(cont.Kind);
-            ContinueTitle.Text = T("Continue: {0}", Path.GetFileNameWithoutExtension(cont.DisplayName));
-            ContinueProgress.Text = $"{Math.Round(cont.Progress * 100)}%";
-            ContinueBar.WidthRequest = Math.Max(4, (Width - 96) * cont.Progress);
-            ContinueRow.SetDynamicResource(BackgroundColorProperty, "Fill");
+            ContinueTrack.ColumnDefinitions = [new(new GridLength(Math.Max(0.01, cont.Progress), GridUnitType.Star)), new(new GridLength(Math.Max(0.01, 1 - cont.Progress), GridUnitType.Star))];
         }
 #if ANDROID
         Platforms.Android.Widgets.WidgetActions.PublishReading(cont?.DisplayName, cont?.Progress ?? 0);
 #endif
 
-        var trash = _filter == LibraryFilter.Trash;
-        var tasks = _filter == LibraryFilter.Tasks;
-        if (tasks)
-            Counts.Text = N(items.Count, "1 open task", "{0} open tasks");
-        EmptyText.IsVisible = !trash && !tasks && items.Count == 0 && cont is null;
-        TrashHeader.IsVisible = trash || tasks && items.Count == 0;
-        EmptyTrash.IsVisible = trash && items.Count > 0;
-        TrashText.Text = tasks
-            ? T("No open tasks. Add one with New task, or start a checklist in any note. Give a task a time and you get a reminder.")
-            : items.Count == 0
-                ? T("Trash is empty. Deleted notes wait here for 30 days, so a mistake is never final.")
-                : T("Deleted notes wait here for 30 days, then they are deleted for good. Tap a note to restore it.");
+        var (notes, docs) = await _repo.CountsAsync();
+        Header.Caption = _filter switch
+        {
+            LibraryFilter.Trash => items.Count == 0 ? "" : N(items.Count, "1 deleted note", "{0} deleted notes"),
+            LibraryFilter.Tasks => items.Count == 0 ? "" : N(items.Count, "1 open task", "{0} open tasks"),
+            LibraryFilter.Notes => N(notes, "1 note", "{0} notes"),
+            LibraryFilter.Documents => N(docs, "1 document", "{0} documents"),
+            _ => N(notes, "1 note", "{0} notes") + ", " + N(docs, "1 document", "{0} documents")
+        };
+        EmptyText.IsVisible = items.Count == 0 && _filter is not (LibraryFilter.Trash or LibraryFilter.Tasks);
+        Say(_filter switch
+        {
+            LibraryFilter.Tasks when items.Count == 0 => T("No open tasks. Add one with New task, or start a checklist in any note. Give a task a time and you get a reminder."),
+            LibraryFilter.Trash when items.Count == 0 => T("Trash is empty. Deleted notes wait here for 30 days, so a mistake is never final."),
+            LibraryFilter.Trash => T("Deleted notes wait here for 30 days, then they are deleted for good. Tap a note to restore it."),
+            _ => ""
+        });
     }
 
-    private void Show(IReadOnlyList<LibraryItem> items)
+    private void Say(string message)
+    {
+        Message.Text = message;
+        Message.IsVisible = message.Length > 0;
+    }
+
+    private void Show(IReadOnlyList<LibraryItem> items, int? continueId = null)
     {
         var height = _settings.RowHeight;
         var snippet = _settings.Density != Density.Dense;
-        _rows = items.Select(i => new LibraryRow { Item = i, RowHeight = height, ShowSnippet = snippet, IsSelecting = _selecting }).ToList();
+        var rows = items.Select(i => new LibraryRow { Item = i, RowHeight = height, ShowSnippet = snippet && i.Snippet.Length > 0, IsSelecting = _selecting }).ToList();
+        _continue = _selecting ? null : rows.FirstOrDefault(r => r.Item.IsDocument && r.Item.Id == continueId);
+        ContinueCard.IsVisible = _continue is not null;
+        if (_continue is not null)
+        {
+            rows.Remove(_continue);
+            ContinueTitle.Text = _continue.Title;
+            ContinueNote.Text = _continue.Snippet;
+            SemanticProperties.SetDescription(ContinueMore, _continue.MoreLabel);
+        }
+        _rows = new ObservableCollection<LibraryRow>(rows);
         List.ItemsSource = _rows;
-        UpdateSelectionBar();
+        BuildCommands();
+        UpdateSelection();
     }
+
+    private async void OnContinueTapped(object? sender, EventArgs e)
+    {
+        if (_continue is { } row)
+            await Go.ToAsync(Route(row.Item));
+    }
+
+    private async void OnContinueLongPressed(object? sender, EventArgs e) => await ContinueActionsAsync();
+
+    private Task ContinueActionsAsync() => _continue is { } row ? ActionsAsync(row) : Task.CompletedTask;
 
     private async Task SearchAsync(string? text)
     {
@@ -228,13 +264,12 @@ public partial class LibraryPage : ContentPage
         // Answers can overtake each other while typing; only the last question counts.
         var search = ++_search;
         var found = await _repo.SearchAsync(text);
-        if (search != _search || !SearchRow.IsVisible)
+        if (search != _search || !SearchBar.IsVisible)
             return;
-        ContinueRow.IsVisible = EmptyText.IsVisible = false;
+        EmptyText.IsVisible = false;
         Show(found);
-        TrashHeader.IsVisible = found.Count == 0;
-        EmptyTrash.IsVisible = false;
-        TrashText.Text = T("Nothing found. Search looks at names and at the words inside notes and documents.");
+        Header.Caption = N(found.Count, "1 result", "{0} results");
+        Say(found.Count > 0 ? "" : T("Nothing found. Search looks at names and at the words inside notes and documents."));
     }
 
     private async Task SetSearching(bool on)
@@ -242,8 +277,11 @@ public partial class LibraryPage : ContentPage
         _search++;
         if (!on)
             SearchEntry.PutAway();
-        Pill.IsVisible = !on;
-        SearchRow.IsVisible = on;
+        SearchBar.IsVisible = on;
+        // Search looks everywhere, whichever tab it starts from.
+        FilterBar.IsVisible = !on;
+        Header.HasLine = on;
+        BuildCommands();
         if (on)
         {
             SearchEntry.Focus();
@@ -328,16 +366,16 @@ public partial class LibraryPage : ContentPage
             await TaskActionsAsync(item);
             return;
         }
-        await BottomSheet.MenuAsync(this, item.Title, item.IsDocument ? item.Snippet : null,
-            item.IsDocument ? null : new SheetOption(T("Edit"), () => Go.ToAsync($"editor?note={item.Id}")),
-            new SheetOption(T("Rename"), () => RenameAsync(item)),
-            item.IsDocument ? new SheetOption(T("Share file"), () => ShareAsync(item)) : new SheetOption(item.Pinned ? T("Unpin") : T("Pin to top"), async () =>
+        await BottomSheet.MenuAsync(this, row.Title, item.IsDocument ? item.Snippet : null,
+            item.IsDocument ? null : new SheetOption(Icons.Edit, T("Edit"), () => Go.ToAsync($"editor?note={item.Id}")),
+            new SheetOption(Icons.Rename, T("Rename"), () => RenameAsync(item)),
+            item.IsDocument ? new SheetOption(Icons.Share, T("Share file"), () => ShareAsync(item)) : new SheetOption(item.Pinned ? Icons.Unpin : Icons.Pin, item.Pinned ? T("Unpin") : T("Pin to top"), async () =>
             {
                 await _repo.SetPinnedAsync(item.Id, !item.Pinned);
                 await ReloadAsync();
             }),
-            new SheetOption(T("Select several"), () => StartSelecting(item)),
-            new SheetOption(item.IsDocument ? T("Remove from Library") : T("Delete note"), () => RemoveAsync([item])));
+            new SheetOption(Icons.Select, T("Select several"), () => StartSelecting(item)),
+            new SheetOption(Icons.Delete, item.IsDocument ? T("Remove from Library") : T("Delete note"), () => RemoveAsync([item])));
     }
 
     private async Task ShareAsync(LibraryItem item)
@@ -361,7 +399,7 @@ public partial class LibraryPage : ContentPage
             await _repo.RenameDocumentAsync(item.Id, name);
         else
             await _repo.RenameNoteAsync(item.Id, name);
-        await LoadAsync();
+        await ReloadAsync();
         _ = Notice.ShowAsync(this, T("Renamed"), above: Dock);
     }
 
@@ -375,7 +413,7 @@ public partial class LibraryPage : ContentPage
         var when = await ReminderService.AskAsync(this, text, null, Dock);
         await _repo.AddTaskAsync(text, when?.At);
         await ReminderService.RescheduleAsync();
-        await LoadAsync();
+        await ReloadAsync();
         _ = Notice.ShowAsync(this, when?.At is { } at ? T("Task added. Reminder {0}", BottomSheet.When(at)) : T("Task added to your Tasks note"), above: Dock);
     }
 
@@ -384,56 +422,74 @@ public partial class LibraryPage : ContentPage
     {
         await _repo.ToggleTaskAsync(item.Id, item.TaskLine);
         await ReminderService.RescheduleAsync();
-        await LoadAsync();
+        await ReloadAsync();
         _ = Notice.ShowAsync(this, T("Task done"), T("Undo"), async () =>
         {
             await _repo.ToggleTaskAsync(item.Id, item.TaskLine);
             await ReminderService.RescheduleAsync();
-            await LoadAsync();
+            await ReloadAsync();
         }, Dock);
     }
 
     private async Task TaskActionsAsync(LibraryItem item)
     {
         await BottomSheet.MenuAsync(this, item.Title, T("In {0}", item.Snippet),
-            new SheetOption(T("Mark done"), () => CompleteTaskAsync(item)),
-            new SheetOption(item.Due is null ? T("Remind me") : T("Change reminder"), async () =>
+            new SheetOption(Icons.Check, T("Mark done"), () => CompleteTaskAsync(item)),
+            new SheetOption(Icons.Alarm, item.Due is null ? T("Remind me") : T("Change reminder"), async () =>
             {
                 if (await ReminderService.AskAsync(this, item.Title, item.Due, Dock) is not { } when)
                     return;
                 await _repo.SetTaskDueAsync(item.Id, item.TaskLine, when.At);
                 await ReminderService.RescheduleAsync();
-                await LoadAsync();
+                await ReloadAsync();
             }),
-            new SheetOption(T("Open note"), () => Go.ToAsync($"editor?note={item.Id}&mode=view")));
+            new SheetOption(Icons.Notes, T("Open note"), () => Go.ToAsync($"editor?note={item.Id}&mode=view")));
     }
 
     private Task TrashActionsAsync(LibraryItem item) =>
         BottomSheet.MenuAsync(this, item.Title, item.Snippet,
-            new SheetOption(T("Restore"), async () =>
+            new SheetOption(Icons.Restore, T("Restore"), async () =>
             {
                 await _repo.RestoreAsync(item.Id);
-                await LoadAsync();
+                await ReloadAsync();
                 _ = Notice.ShowAsync(this, T("Note restored"), above: Dock);
             }),
-            new SheetOption(T("Select several"), () => StartSelecting(item)),
-            new SheetOption(T("Delete forever"), () => DeleteForeverAsync([item])));
+            new SheetOption(Icons.Select, T("Select several"), () => StartSelecting(item)),
+            new SheetOption(Icons.Delete, T("Delete forever"), () => DeleteForeverAsync([item])));
 
     // Selection mode: act on many rows at once.
 
     private void SetSelecting(bool on)
     {
+        if (on == _selecting)
+            return;
         _selecting = on;
+        // The file on the Continue card can be chosen as well, so it is a row for as long as this lasts.
+        if (_continue is { } first)
+        {
+            ContinueCard.IsVisible = !on;
+            if (on)
+                _rows.Insert(0, first);
+            else
+                _rows.Remove(first);
+        }
         foreach (var r in _rows)
         {
             r.IsSelecting = on;
             if (!on)
                 r.IsSelected = false;
         }
-        PillRow.IsVisible = !on;
-        FilterBar.IsVisible = !on;
-        SelectBar.IsVisible = on;
-        UpdateSelectionBar();
+        if (on)
+        {
+            _searching = SearchBar.IsVisible;
+            SearchEntry.PutAway();
+        }
+        SearchBar.IsVisible = !on && _searching;
+        FilterBar.IsVisible = !on && !_searching;
+        Header.IsVisible = !on;
+        SelectHeader.IsVisible = on;
+        BuildCommands();
+        UpdateSelection();
     }
 
     /// <summary>Selection mode, starting with the row the user acted on.</summary>
@@ -448,33 +504,28 @@ public partial class LibraryPage : ContentPage
     private void ToggleRow(LibraryRow row)
     {
         row.IsSelected = !row.IsSelected;
-        UpdateSelectionBar();
+        BuildCommands();
+        UpdateSelection();
     }
 
     private List<LibraryRow> Selected => _rows.Where(r => r.IsSelected).ToList();
 
-    private void UpdateSelectionBar()
+    private BarAction[] SelectionActions()
     {
-        if (!_selecting)
-            return;
-        var selected = Selected;
-        SelectCount.Text = N(selected.Count, "1 selected", "{0} selected");
         if (_filter == LibraryFilter.Trash)
-        {
-            SelectSecondText.Text = T("Restore");
-            SelectPrimaryText.Text = T("Delete forever");
-        }
-        else
-        {
-            var notes = selected.Where(r => !r.Item.IsDocument).ToList();
-            SelectSecondText.Text = notes.Count > 0 && notes.All(r => r.Item.Pinned) ? T("Unpin") : T("Pin");
-            SelectSecond.IsVisible = notes.Count > 0;
-            SelectPrimaryText.Text = T("Delete");
-        }
-        SelectPrimary.Opacity = selected.Count > 0 ? 1 : 0.4;
-        SelectSecond.Opacity = selected.Count > 0 ? 1 : 0.4;
-        SemanticProperties.SetDescription(SelectPrimary, SelectPrimaryText.Text);
-        SemanticProperties.SetDescription(SelectSecond, SelectSecondText.Text);
+            return [new BarAction(Icons.Restore, T("Restore"), BulkSecondAsync), new BarAction(Icons.Delete, T("Delete forever"), BulkPrimaryAsync)];
+        var notes = Selected.Where(r => !r.Item.IsDocument).ToList();
+        var unpin = notes.Count > 0 && notes.All(r => r.Item.Pinned);
+        var delete = new BarAction(Icons.Delete, T("Delete"), BulkPrimaryAsync);
+        return notes.Count == 0 ? [delete] : [new BarAction(unpin ? Icons.Unpin : Icons.Pin, unpin ? T("Unpin") : T("Pin"), BulkSecondAsync), delete];
+    }
+
+    private void UpdateSelection()
+    {
+        var count = Selected.Count;
+        SelectCount.Text = N(count, "1 selected", "{0} selected");
+        // With nothing chosen the actions have nothing to act on.
+        Commands.Opacity = _selecting && count == 0 ? 0.4 : 1;
     }
 
     private void ToggleSelectAll()
@@ -482,7 +533,8 @@ public partial class LibraryPage : ContentPage
         var all = _rows.All(r => r.IsSelected);
         foreach (var r in _rows)
             r.IsSelected = !all;
-        UpdateSelectionBar();
+        BuildCommands();
+        UpdateSelection();
     }
 
     private async Task BulkPrimaryAsync()
@@ -506,7 +558,7 @@ public partial class LibraryPage : ContentPage
             foreach (var item in items)
                 await _repo.RestoreAsync(item.Id);
             SetSelecting(false);
-            await LoadAsync();
+            await ReloadAsync();
             _ = Notice.ShowAsync(this, N(items.Count, "1 note restored", "{0} notes restored"), above: Dock);
             return;
         }
@@ -515,7 +567,7 @@ public partial class LibraryPage : ContentPage
         foreach (var n in notes)
             await _repo.SetPinnedAsync(n.Id, pin);
         SetSelecting(false);
-        await LoadAsync();
+        await ReloadAsync();
     }
 
     /// <summary>Notes go to the Trash and documents leave the Library; both come back with Undo.</summary>
@@ -529,7 +581,7 @@ public partial class LibraryPage : ContentPage
                 await _repo.MoveToTrashAsync(item.Id);
         }
         SetSelecting(false);
-        await LoadAsync();
+        await ReloadAsync();
         var notes = items.Count(i => !i.IsDocument);
         var docs = items.Count - notes;
         var message = docs == 0 ? N(notes, "Note moved to Trash", "{0} notes moved to Trash")
@@ -544,7 +596,7 @@ public partial class LibraryPage : ContentPage
                 else
                     await _repo.RestoreAsync(item.Id);
             }
-            await LoadAsync();
+            await ReloadAsync();
         }, Dock);
     }
 
@@ -557,7 +609,7 @@ public partial class LibraryPage : ContentPage
         foreach (var item in items)
             await _repo.DeleteForeverAsync(item.Id);
         SetSelecting(false);
-        await LoadAsync();
+        await ReloadAsync();
     }
 
     private async Task EmptyTrashAsync()
@@ -565,7 +617,7 @@ public partial class LibraryPage : ContentPage
         if (!await BottomSheet.ConfirmAsync(this, T("Empty Trash?"), T("Every note in the Trash is deleted for good. This cannot be undone."), T("Empty Trash")))
             return;
         var count = await _repo.EmptyTrashAsync();
-        await LoadAsync();
+        await ReloadAsync();
         _ = Notice.ShowAsync(this, N(count, "1 note deleted for good", "{0} notes deleted for good"), above: Dock);
     }
 
@@ -575,7 +627,7 @@ public partial class LibraryPage : ContentPage
         {
             if (await _docs.ImportMarkdownAsync() is not { } count)
                 return;
-            await LoadAsync();
+            await ReloadAsync();
             _ = Notice.ShowAsync(this, DocumentService.ImportedText(count), above: Dock);
         }
         catch (Exception ex)
@@ -594,7 +646,7 @@ public partial class LibraryPage : ContentPage
             SetSelecting(false);
             return true;
         }
-        if (SearchRow.IsVisible)
+        if (SearchBar.IsVisible)
         {
             _ = SetSearching(false);
             return true;
