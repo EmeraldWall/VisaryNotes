@@ -1,71 +1,58 @@
 # VisaryNotes
 
-Every file people send you, easy to read and easy to find again.
+VisaryNotes is an Android app for reading the files people send you.
 
-VisaryNotes is a document reader and notebook for Android. Open a file from any chat or email app and it stays in your Library, even if the chat is cleared. Write your own notes beside it, and a quote in your notes always leads back to the exact place it came from.
+Someone sends you a circular, a marksheet or a set of lecture slides in a chat. You read it once, and a week later you are scrolling through old messages to find it again. If you open the file in VisaryNotes, it stays in the app, even if the chat is deleted.
 
-## Read any document
+It is not on Google Play yet. When it is, the link will be here.
 
-* Opens PDF, Word (DOCX and DOC), Excel (XLSX and XLS), PowerPoint (PPTX and PPT), OpenDocument text (ODT), RTF, CSV, Markdown and plain text files.
-* **Reading view** fits the text to your phone. **Original view** shows the pages as they were made.
-* Wide tables turn into cards, one for each row, so you never lose track of which column you are in.
-* Opens password protected PDFs when you have the password. The password is never stored.
-* Pinch to zoom, find in the document, go to any page or heading, and set the text size you like.
-* Picks up where you left off.
+## Reading
 
-## Find it again
+It opens PDF, Word, Excel and PowerPoint files, including the old .doc, .xls and .ppt ones. It also opens ODT, RTF, CSV, Markdown and plain text.
 
-* Use "Open with" or "Share" in your chat, email or files app. You can share several files at once.
-* Each file you open is kept in your Library, with the app it came from.
-* A file with a name like DOC-20261226-WA0003 shows its own title instead, when it has one.
-* Search looks inside every document and note, not only at names.
+Most documents are laid out for A4 paper, which is hard to read on a phone. So you get two views. **Reading** makes the text fit your screen, at the size you choose. **Original** shows the page the way it was made, and you can pinch to zoom.
 
-## Write your notes
+Spreadsheets can be read as a normal table, or as cards with one row on each card. In a marksheet, that means one student at a time.
 
-* Markdown notes with live styling: headings, bold, italic, lists, checklists, quotes, code and links.
-* Undo and redo. Lists continue by themselves when you press Enter.
-* Notes open ready to read. Tap Edit to change them.
-* Share a note as a Word file, Markdown, plain text or a web page.
-* Pin, rename, select several at once, and restore deleted notes from Trash for 30 days.
+When you come back to a file, it opens where you stopped.
 
-## Quote and highlight
+## Finding a file again
 
-Select a passage in a document to highlight it or quote it into a note. Every quote keeps a link back to its place.
+In your chat or email app, tap Share or Open with, then pick VisaryNotes. You can send several files at once.
 
-## Tasks and reminders
+Search looks inside your files as well as at their names. If you remember that the notice said something about "gate pass", type that. A file that arrived as `DOC-20261226-WA0003.pdf` is listed under its real title if it has one.
 
-* Turn any line into a task and give it a time.
-* The Tasks tab lists every open task from every note, soonest first.
-* Get a reminder at the right time, and tick the task off right from the notification.
+## Notes and reminders
 
-## Made for one hand
+You can highlight a line in a document or copy it into a note. The note remembers where the line came from, so one tap takes you back to it.
 
-The main buttons sit in one bar at the bottom, within reach of your thumb. Settings puts the main one on the left, in the centre or on the right.
+You can also write notes and checklists of your own. Give a task a time and your phone will remind you. You can tick it off from the notification without opening the app.
 
-## Themes and widgets
+Notes can be shared as a Word file, plain text, Markdown or a web page.
 
-* Seven themes: Daylight, Sepia, Dusk, Night, Black, and High Contrast in light and dark.
-* Home screen widgets to start a note or checklist in one tap, and to continue reading.
+## Your files stay on your phone
 
-## Private by design
+VisaryNotes has no account and no ads, and it does not track you. It does not have permission to use the internet, so it cannot upload anything. You can check this on the app's permissions page in your phone's settings.
 
-* No account, no ads, no tracking and no analytics.
-* The app has no internet permission, so it cannot send your files anywhere. Nothing leaves your phone unless you share or export it.
-* One backup file holds everything, to keep safe or to move to a new phone.
-* Your notes are plain Markdown, so you can take them anywhere.
+This also means nobody else keeps a copy. Save a backup from Settings now and then, and use it to move everything to a new phone. The backup file is not locked, so keep it somewhere private.
 
-## Requirements
+## What it cannot do
 
-Android 12 or later, on a 64-bit phone. In English and Hindi.
+- It does not edit Word, Excel, PowerPoint or PDF files. You can read them, mark them and write notes about them.
+- It cannot search or select text in a scanned PDF, because a scan is only a picture of the page.
+- It opens a PDF that has a password if you know the password. It cannot open Word, Excel or PowerPoint files that have one.
+- It does not sync between phones.
 
-## Get VisaryNotes
+## What you need
 
-Coming soon to Google Play.
+A 64-bit phone with Android 12 or later.
 
-## Feedback
+The app is in English and Hindi. It has seven colour themes, including dark ones and two with extra strong contrast.
 
-Found a bug, have an idea, or have a document that does not open well? Open an issue on this repository.
+## Something not working?
 
-## Rights
+[Tell us here](https://github.com/vishvplus/VisaryNotes/issues). If a file does not open properly, say what kind of file it is and what you saw. Please do not attach anything private, because everyone can read that page.
 
-Copyright (c) 2026 VISHVPlus. All rights reserved, see [LICENSE](LICENSE). VisaryNotes is proprietary software. The code is public so anyone can see how the app works and check its privacy promises, but it may not be copied, changed or redistributed. Third party components keep their own licences.
+---
+
+Made by VISHVPlus. Copyright 2026 VISHVPlus, all rights reserved. See the [licence](LICENSE).
