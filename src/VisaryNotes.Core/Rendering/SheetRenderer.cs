@@ -54,9 +54,9 @@ public static class SheetRenderer
         for (var r = 0; r < sheet.Header; r++)
             if (sheet.Rows[r].Cells.Values.Select(c => c.Text).Where(t => t.Length > 0).ToList() is { Count: > 0 } line)
                 sb.Append(CultureInfo.InvariantCulture, $"<p class=\"above\" data-row=\"{r}\">").Append(Esc(string.Join("   ", line)).Replace("\n", "<br>")).Append("</p>");
-        sb.Append(CultureInfo.InvariantCulture, $"<table style=\"width:{widths.Sum():0}px\"><colgroup>");
+        sb.Append(CultureInfo.InvariantCulture, $"<table style=\"width:{widths.Sum() / TextSize:0.##}em\"><colgroup>");
         foreach (var w in widths)
-            sb.Append(CultureInfo.InvariantCulture, $"<col style=\"width:{w:0}px\">");
+            sb.Append(CultureInfo.InvariantCulture, $"<col style=\"width:{w / TextSize:0.##}em\">");
         sb.Append("</colgroup>");
         if (sheet.Header >= 0)
         {
@@ -66,6 +66,9 @@ public static class SheetRenderer
         }
         sb.Append("<tbody class=\"rows\"></tbody></table>");
     }
+
+    /// <summary>Widths are measured for the usual text size (17 x 0.88) and written in em, so columns grow with the text.</summary>
+    private const double TextSize = 15;
 
     /// <summary>A width that fits a phone: wide columns wrap instead of filling the screen by themselves.</summary>
     private static double Width(Sheet sheet, int column)
@@ -77,9 +80,9 @@ public static class SheetRenderer
                 var letter = cell.Bold || sheet.Header >= 0 && row == sheet.Rows[sheet.Header] ? 9.2 : 8.4;
                 longest = Math.Max(longest, cell.Text.Split('\n').Max(l => l.Length) * letter);
                 // Neither a number nor a word is broken in the middle, unless it is longer than half a phone.
-                unbroken = Math.Max(unbroken, cell.IsNumber ? cell.Text.Length * 8.6 : cell.Text.Split((char[]?)null).Max(w => w.Length) * letter);
+                unbroken = Math.Max(unbroken, cell.IsNumber ? cell.Text.Length * 8.6 : cell.Text.Split((char[]?)null).Max(w => w.Length) * (letter + 0.9));
             }
-        return Math.Clamp(Math.Max(Math.Min(longest, 190), Math.Min(unbroken, 230)) + 22, 48, 252);
+        return Math.Clamp(Math.Max(Math.Min(longest, 190), Math.Min(unbroken, 230)) + 25, 48, 255);
     }
 
     /// <summary>Rows from one place to another, for the page to add.</summary>

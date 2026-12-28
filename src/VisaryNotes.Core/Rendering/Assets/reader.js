@@ -375,7 +375,7 @@
   // The first column stays in sight when it leaves room for the rest.
   function pinFirst(el) {
     var table = el.querySelector('table'), col = table && table.querySelector('col');
-    if (table) table.classList.toggle('pin', parseFloat(col.style.width) <= document.documentElement.clientWidth * 0.42 && table.querySelectorAll('col').length > 2);
+    if (table) table.classList.toggle('pin', parseFloat(col.style.width) * parseFloat(getComputedStyle(table).fontSize) <= document.documentElement.clientWidth * 0.42 && table.querySelectorAll('col').length > 2);
   }
   function loadRows(from, to) {
     var s = sheetState(active);
