@@ -114,7 +114,7 @@ public static class BottomSheet
 
         // Any date and time, chosen in the sheet itself rather than in Android's date and time dialogs.
         var chooser = new DateTimeChooser(current ?? choices[0].At);
-        var body = new ScrollView { Content = chooser, MaximumHeightRequest = Math.Max(320, page.Height * 0.62) };
+        var body = new ScrollView { Content = chooser, MaximumHeightRequest = Math.Max(320, Math.Min(page.Height * 0.7, page.Height - 210)) };
         return await ShowAsync(page, T("Pick a date and time"), null, [], T("Set"), T("Cancel"), body) == Accepted ? new ReminderChoice(chooser.Value) : null;
     }
 
