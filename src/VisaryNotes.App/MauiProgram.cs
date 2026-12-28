@@ -12,6 +12,7 @@ public static class MauiProgram
 
     public static MauiApp CreateMauiApp()
     {
+        Services.LanguageService.Apply();
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
@@ -24,9 +25,9 @@ public static class MauiProgram
             .ConfigureFonts(fonts =>
             {
                 // All fonts are bundled under open licences (licenses/ folder at the repository root).
-                fonts.AddFont("Figtree-Medium.ttf", "FigtreeMedium");
+                fonts.AddFont("Figtree-Regular.ttf", "Figtree");
                 fonts.AddFont("Figtree-SemiBold.ttf", "FigtreeSemiBold");
-                fonts.AddFont("Figtree-Bold.ttf", "FigtreeBold");
+                fonts.AddFont("FluentIcons.ttf", "Icons");
                 fonts.AddFont("Literata-Regular.ttf", "Literata");
                 fonts.AddFont("Literata-SemiBold.ttf", "LiterataSemiBold");
                 fonts.AddFont("JetBrainsMono-Regular.ttf", "Mono");
@@ -38,17 +39,20 @@ public static class MauiProgram
         builder.Services.AddSingleton<SettingsService>();
         builder.Services.AddSingleton<ThemeService>();
         builder.Services.AddSingleton<DocumentService>();
-        builder.Services.AddSingleton<AppShell>();
+        builder.Services.AddTransient<AppShell>();
         builder.Services.AddTransient<LibraryPage>();
         builder.Services.AddTransient<ReaderPage>();
         builder.Services.AddTransient<EditorPage>();
         builder.Services.AddTransient<SettingsPage>();
+        builder.Services.AddTransient<AboutPage>();
 
 #if ANDROID
+        builder.Services.AddSingleton<IFontManager, Platforms.Android.Handlers.WeightedFonts>();
         Platforms.Android.Handlers.MarkdownSpans.Register();
         Platforms.Android.Handlers.PlainFields.Register();
-        Platforms.Android.Handlers.PillElevation.Register();
+        Platforms.Android.Handlers.Raise.Register();
         Platforms.Android.Handlers.WebFiles.Register();
+        Platforms.Android.Handlers.WebProcess.Register();
         Platforms.Android.Handlers.SafeInsets.Register();
         Platforms.Android.Handlers.PressRows.Register();
 #endif

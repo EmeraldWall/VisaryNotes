@@ -9,7 +9,7 @@
     <dimen name="vn_sp_6">24dp</dimen>
     <dimen name="vn_sp_8">32dp</dimen>
     <dimen name="vn_sp_12">48dp</dimen>
-    <dimen name="vn_h_strip">48dp</dimen>
+    <dimen name="vn_h_strip">56dp</dimen>
     <dimen name="vn_h_control">48dp</dimen>
     <dimen name="vn_h_primary">56dp</dimen>
     <dimen name="vn_h_row_dense">48dp</dimen>
@@ -17,19 +17,16 @@
     <dimen name="vn_h_row_comfortable">64dp</dimen>
     <dimen name="vn_badge">40dp</dimen>
     <dimen name="vn_icon">24dp</dimen>
+    <dimen name="vn_h_bar">64dp</dimen>
     <dimen name="vn_r_0">0dp</dimen>
-    <dimen name="vn_r_1">2dp</dimen>
-    <dimen name="vn_r_2">4dp</dimen>
-    <dimen name="vn_chamfer">8dp</dimen>
-    <dimen name="vn_r_pill">999dp</dimen>
+    <dimen name="vn_r_1">4dp</dimen>
+    <dimen name="vn_r_2">8dp</dimen>
     <dimen name="vn_hairline">1dp</dimen>
-    <dimen name="vn_strong">2dp</dimen>
-    <dimen name="vn_quote_bar">4dp</dimen>
+    <dimen name="vn_pill_mark">3dp</dimen>
     <dimen name="vn_text_caption">12sp</dimen>
-    <dimen name="vn_text_label">13sp</dimen>
-    <dimen name="vn_text_ui">15sp</dimen>
+    <dimen name="vn_text_label">14sp</dimen>
+    <dimen name="vn_text_ui">14sp</dimen>
     <dimen name="vn_text_title">16sp</dimen>
     <dimen name="vn_text_read">17sp</dimen>
     <dimen name="vn_text_h3">20sp</dimen>
-    <dimen name="vn_text_h2">26sp</dimen>
 </resources>

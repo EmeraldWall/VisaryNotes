@@ -178,7 +178,7 @@ public static partial class MarkdownSpans
             foreach (Match m in Link().Matches(line))
             {
                 var s = lineStart + m.Index;
-                if (m.Groups[2].Value.StartsWith(Core.Data.LibraryRepository.DocumentLinkScheme, StringComparison.Ordinal))
+                if (m.Groups[2].Value.StartsWith(Core.Data.DocumentLink.Scheme, StringComparison.Ordinal))
                 {
                     // A quote's source shows as a chip with the document name, not as link code (B8).
                     e.SetSpan(new SourceChip(m.Groups[1].Value, accent, chip), s, s + m.Length, Mode);

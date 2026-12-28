@@ -2,69 +2,59 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:controls="clr-namespace:VisaryNotes.App.Controls"
-             x:Class="VisaryNotes.App.Pages.ReaderPage"
-             Title="Reader">
+             xmlns:l="clr-namespace:VisaryNotes.App.Localization"
+             x:Class="VisaryNotes.App.Pages.ReaderPage">
 
     <Grid>
-        <!-- Quote to note and Highlight join the system's selection toolbar; there is no second menu in the page. -->
+        <!-- The page fills the screen and the bars lie over it, so hiding them for reading does not move the text.
+             Quote to note and Highlight join the system's selection toolbar; there is no second menu in the page. -->
         <controls:SelectionWebView x:Name="Web" BackgroundColor="{DynamicResource Paper}" />
 
-        <!-- Glance zone: file name and progress only. -->
-        <VerticalStackLayout x:Name="Top" VerticalOptions="Start">
-            <controls:GlassView x:Name="Strip" HeightRequest="{StaticResource HStrip}">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Sp3}" Padding="{StaticResource InsetStrip}">
-                    <Label x:Name="FileName" Style="{StaticResource StripTitle}" />
-                    <Label x:Name="Progress" Grid.Column="1" Style="{StaticResource T2}" FontFamily="FigtreeBold" TextColor="{DynamicResource Ink}" VerticalTextAlignment="Center" />
-                </Grid>
-            </controls:GlassView>
-            <Label x:Name="Warning" IsVisible="False" Padding="{StaticResource InsetRow}"
-                   Style="{StaticResource T2}" MaxLines="4" LineBreakMode="WordWrap" BackgroundColor="{DynamicResource Highlight}" TextColor="{DynamicResource Ink}" />
-        </VerticalStackLayout>
+        <controls:PageBar x:Name="Top" VerticalOptions="Start" IsFileName="True" />
 
-        <!-- Act zone: action pill above the view switch. -->
-        <VerticalStackLayout x:Name="Dock" VerticalOptions="End">
-            <Grid x:Name="PillRow" Padding="{StaticResource InsetPillRow}">
-                <controls:ActionPill x:Name="Pill" />
-            </Grid>
-            <!-- Find in document: field, match count, previous, next, close. Replaces the pill while open. -->
-            <controls:GlassView x:Name="FindBar" IsVisible="False">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource Sp1}" Margin="{StaticResource InsetBar}">
-                    <Border Style="{StaticResource Field}" HeightRequest="{StaticResource HControl}">
-                        <Entry x:Name="FindEntry" Placeholder="Find in document" ReturnType="Search" SemanticProperties.Description="Find in document" />
-                    </Border>
-                    <Label x:Name="FindCount" Grid.Column="1" Style="{StaticResource T2}" FontFamily="FigtreeBold" TextColor="{DynamicResource Ink}" VerticalTextAlignment="Center" />
-                    <controls:Pressable x:Name="FindPrev" Grid.Column="2" WidthRequest="{StaticResource HControl}" HeightRequest="{StaticResource HControl}" SemanticProperties.Description="Previous match" />
-                    <controls:Pressable x:Name="FindNext" Grid.Column="3" WidthRequest="{StaticResource HControl}" HeightRequest="{StaticResource HControl}" SemanticProperties.Description="Next match" />
-                    <controls:Pressable x:Name="FindClose" Grid.Column="4" WidthRequest="{StaticResource HControl}" HeightRequest="{StaticResource HControl}" SemanticProperties.Description="Close find" />
+        <Grid x:Name="Dock" VerticalOptions="End">
+            <!-- One bar: the two views of the file, its notes, and everything else behind More. Shown once the file is open. -->
+            <controls:Bar x:Name="Tools" IsVisible="False">
+                <Grid x:Name="ToolRow" ColumnSpacing="{StaticResource Sp1}" Padding="{StaticResource InsetBar}">
+                    <controls:Segments x:Name="Modes" VerticalOptions="Center" />
                 </Grid>
-            </controls:GlassView>
-            <controls:GlassView x:Name="ModeBar">
-                <controls:Segments x:Name="Modes" Margin="{StaticResource InsetBar}" />
-            </controls:GlassView>
-        </VerticalStackLayout>
+            </controls:Bar>
+            <!-- Find in document takes the place of the bar while it is open. -->
+            <controls:Bar x:Name="FindBar" IsVisible="False">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="{StaticResource Sp0}" Padding="{StaticResource InsetBar}">
+                    <controls:Field>
+                        <Entry x:Name="FindEntry" Placeholder="{l:T 'Find in document'}" ReturnType="Search" SemanticProperties.Description="{l:T 'Find in document'}" />
+                    </controls:Field>
+                    <Label x:Name="FindCount" Grid.Column="1" Style="{StaticResource Caption}" Margin="{StaticResource InsetScreen}" VerticalOptions="Center" />
+                    <controls:Pressable x:Name="FindPrev" Grid.Column="2" Style="{StaticResource IconButton}" SemanticProperties.Description="{l:T 'Previous match'}" />
+                    <controls:Pressable x:Name="FindNext" Grid.Column="3" Style="{StaticResource IconButton}" SemanticProperties.Description="{l:T 'Next match'}" />
+                    <controls:Pressable x:Name="FindClose" Grid.Column="4" Style="{StaticResource IconButton}" SemanticProperties.Description="{l:T 'Close find'}" />
+                </Grid>
+            </controls:Bar>
+        </Grid>
 
-        <!-- Linked note sheet: paper, because it holds long text. -->
+        <!-- The file's note, over the lower half of the page. -->
         <Grid x:Name="Sheet" IsVisible="False" VerticalOptions="End" RowDefinitions="Auto,*,Auto" BackgroundColor="{DynamicResource Paper}">
-            <BoxView HeightRequest="2" Color="{DynamicResource Ink}" VerticalOptions="Start" />
-            <Grid ColumnDefinitions="*,Auto" Padding="{StaticResource InsetSheet}">
-                <Label x:Name="SheetTitle" Style="{StaticResource T1}" FontFamily="FigtreeBold" VerticalTextAlignment="Center" />
-                <controls:Pressable x:Name="OpenNote" Grid.Column="1" HeightRequest="{StaticResource HControl}" Padding="{StaticResource InsetButtonSmall}"
-                                    SemanticProperties.Description="Open the note in the editor">
-                    <Label Text="Open note" Style="{StaticResource T1}" TextColor="{DynamicResource AccentText}" VerticalTextAlignment="Center" />
-                </controls:Pressable>
-            </Grid>
+            <controls:Bar>
+                <Grid ColumnDefinitions="*,Auto,Auto" Padding="{StaticResource InsetSheetHead}">
+                    <Label x:Name="SheetTitle" Style="{StaticResource Strong}" VerticalOptions="Center" />
+                    <controls:Pressable x:Name="OpenNote" Grid.Column="1" HeightRequest="{StaticResource HControl}" Padding="{StaticResource InsetButtonSmall}"
+                                        SemanticProperties.Description="{l:T 'Open the note in the editor'}">
+                        <Label Text="{l:T 'Open note'}" Style="{StaticResource LinkText}" />
+                    </controls:Pressable>
+                    <controls:Pressable x:Name="CloseSheet" Grid.Column="2" Style="{StaticResource IconButton}" SemanticProperties.Description="{l:T 'Close notes'}" />
+                </Grid>
+            </controls:Bar>
             <!-- Created when the sheet first opens: WebViews are slow to create. -->
             <ContentView x:Name="NoteHost" Grid.Row="1" />
-            <controls:GlassView Grid.Row="2">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Sp2}" Margin="{StaticResource InsetBar}">
-                    <Border Style="{StaticResource Field}">
-                        <Entry x:Name="Thought" Placeholder="Add a thought" ReturnType="Send" SemanticProperties.Description="Add a thought to the note" />
-                    </Border>
-                    <controls:GlassView Grid.Column="1" IsPill="True" WidthRequest="{StaticResource HPrimary}" HeightRequest="{StaticResource HPrimary}">
-                        <controls:Pressable x:Name="CloseSheet" SemanticProperties.Description="Close notes" />
-                    </controls:GlassView>
+            <controls:Bar Grid.Row="2">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource Sp1}" Padding="{StaticResource InsetBar}">
+                    <controls:Field>
+                        <Entry x:Name="Thought" Placeholder="{l:T 'Add a thought'}" ReturnType="Send" SemanticProperties.Description="{l:T 'Add a thought to the note'}" />
+                    </controls:Field>
+                    <controls:Pressable x:Name="SendThought" Grid.Column="1" Style="{StaticResource IconButton}" SemanticProperties.Description="{l:T 'Add a thought to the note'}" />
                 </Grid>
-            </controls:GlassView>
+            </controls:Bar>
         </Grid>
     </Grid>
 </ContentPage>

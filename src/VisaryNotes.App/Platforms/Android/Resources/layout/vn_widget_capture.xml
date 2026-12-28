@@ -4,7 +4,7 @@
     android:id="@+id/vn_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/vn_widget_frost"
+    android:background="@drawable/vn_widget_card"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:padding="@dimen/vn_sp_2">
@@ -16,10 +16,10 @@
         android:layout_weight="1"
         android:background="@drawable/vn_widget_primary"
         android:gravity="center"
-        android:text="New note"
+        android:text="@string/vn_new_note"
         android:textColor="@color/vn_widget_on_accent"
         android:textSize="@dimen/vn_text_ui"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 
     <TextView
         android:id="@+id/vn_new_checklist"
@@ -29,10 +29,10 @@
         android:layout_weight="1"
         android:background="@drawable/vn_widget_button"
         android:gravity="center"
-        android:text="Checklist"
+        android:text="@string/vn_new_checklist"
         android:textColor="@color/vn_widget_ink"
         android:textSize="@dimen/vn_text_ui"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 
     <TextView
         android:id="@+id/vn_open_doc"
@@ -42,8 +42,8 @@
         android:layout_weight="1"
         android:background="@drawable/vn_widget_button"
         android:gravity="center"
-        android:text="Open file"
+        android:text="@string/vn_open_file"
         android:textColor="@color/vn_widget_ink"
         android:textSize="@dimen/vn_text_ui"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 </LinearLayout>

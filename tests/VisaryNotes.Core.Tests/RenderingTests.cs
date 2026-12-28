@@ -18,10 +18,10 @@ public class RenderingTests
     }
 
     [Fact]
-    public void Markdown_blocks_remote_images_unless_allowed()
+    public void Markdown_shows_web_pictures_as_links()
     {
-        Assert.DoesNotContain("example.org", MarkdownRenderer.ToHtml("![a](https://example.org/a.png)"));
-        Assert.Contains("example.org", MarkdownRenderer.ToHtml("![a](https://example.org/a.png)", allowRemoteImages: true));
+        Assert.DoesNotContain("<img", MarkdownRenderer.ToHtml("![a](https://example.org/a.png)"));
+        Assert.Contains("<a href=\"https://example.org/a.png\">a</a>", MarkdownRenderer.ToHtml("![a](https://example.org/a.png)"));
     }
 
     [Fact]
@@ -36,6 +36,10 @@ public class RenderingTests
     public void Note_title_comes_from_first_heading()
     {
         Assert.Equal("Garden plan", MarkdownRenderer.TitleOf("\n# Garden plan\n\nText"));
+        Assert.Equal("Call Sam", MarkdownRenderer.TitleOf("- [ ] Call **Sam** (@2026-12-27 10:09)\nText"));
+        Assert.Equal("milk", MarkdownRenderer.TitleOf("# \n- [ ] \n- milk"));
+        Assert.Equal("2 * 3 = snake_case", MarkdownRenderer.TitleOf("2 * 3 = snake_case"));
+        Assert.Equal("Untitled", MarkdownRenderer.TitleOf("# "));
     }
 
     [Fact]
@@ -64,7 +68,7 @@ public class RenderingTests
     public void Highlights_are_passed_to_the_page_safely()
     {
         var doc = new Document();
-        var html = HtmlRenderer.Render(doc, ViewMode.Reading, Settings, ["</script><script>alert(1)"]);
+        var html = HtmlRenderer.Render(doc, ViewMode.Reading, Settings, [new HighlightMark(1, "</script><script>alert(1)")]);
         Assert.DoesNotContain("</script><script>alert(1)", html);
     }
 

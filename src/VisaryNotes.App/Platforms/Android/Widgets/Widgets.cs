@@ -2,6 +2,7 @@ using Android.App;
 using Android.Appwidget;
 using Android.Content;
 using Android.Widget;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Platforms.Android.Widgets;
 
@@ -24,14 +25,20 @@ public static class WidgetActions
         return PendingIntent.GetActivity(context, requestCode, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!;
     }
 
-    /// <summary>Called by the reader when progress changes. Refreshes the Continue Reading widgets.</summary>
-    public static void PublishReading(string title, double progress)
+    /// <summary>
+    /// Called by the reader when progress changes and by the Library, where a document can be renamed or removed.
+    /// Refreshes the Continue Reading widgets. No title means there is nothing to continue.
+    /// </summary>
+    public static void PublishReading(string? title, double progress)
     {
         var context = global::Android.App.Application.Context;
+        var percent = (int)Math.Round(Math.Clamp(progress, 0, 1) * 100);
+        if (ReadState(context) == (title, percent))
+            return;
         var prefs = context.GetSharedPreferences(Store, FileCreationMode.Private)!;
         var edit = prefs.Edit()!;
         edit.PutString("title", title);
-        edit.PutInt("percent", (int)Math.Round(Math.Clamp(progress, 0, 1) * 100));
+        edit.PutInt("percent", percent);
         edit.Apply();
         ContinueReadingWidget.UpdateAll(context);
     }
@@ -43,7 +50,7 @@ public static class WidgetActions
     }
 }
 
-[BroadcastReceiver(Label = "Quick capture", Exported = true)]
+[BroadcastReceiver(Label = "@string/vn_widget_capture", Exported = true)]
 [IntentFilter([AppWidgetManager.ActionAppwidgetUpdate])]
 [MetaData(AppWidgetManager.MetaDataAppwidgetProvider, Resource = "@xml/vn_widget_capture_info")]
 public sealed class QuickCaptureWidget : AppWidgetProvider
@@ -60,7 +67,7 @@ public sealed class QuickCaptureWidget : AppWidgetProvider
     }
 }
 
-[BroadcastReceiver(Label = "Continue reading", Exported = true)]
+[BroadcastReceiver(Label = "@string/vn_widget_reading", Exported = true)]
 [IntentFilter([AppWidgetManager.ActionAppwidgetUpdate])]
 [MetaData(AppWidgetManager.MetaDataAppwidgetProvider, Resource = "@xml/vn_widget_reading_info")]
 public sealed class ContinueReadingWidget : AppWidgetProvider
@@ -84,12 +91,10 @@ public sealed class ContinueReadingWidget : AppWidgetProvider
     {
         var (title, percent) = WidgetActions.ReadState(context);
         var views = new RemoteViews(context.PackageName, Resource.Layout.vn_widget_reading);
-        if (title is not null)
-        {
-            views.SetTextViewText(Resource.Id.vn_title, title);
-            views.SetProgressBar(Resource.Id.vn_progress, 100, percent, false);
-            views.SetTextViewText(Resource.Id.vn_percent, $"{percent}% read");
-        }
+        // Everything is set each time: the home screen keeps the old text of whatever is left out.
+        views.SetTextViewText(Resource.Id.vn_title, title ?? context.GetString(Resource.String.vn_nothing_open));
+        views.SetProgressBar(Resource.Id.vn_progress, 100, title is null ? 0 : percent, false);
+        views.SetTextViewText(Resource.Id.vn_percent, title is null ? "" : T("{0}% read", percent));
         views.SetOnClickPendingIntent(Resource.Id.vn_root, WidgetActions.Open(context, title is null ? "open_file" : "continue_reading", 4));
         return views;
     }

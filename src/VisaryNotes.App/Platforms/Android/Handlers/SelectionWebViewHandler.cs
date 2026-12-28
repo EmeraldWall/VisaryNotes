@@ -5,6 +5,7 @@ using Android.Views;
 using Microsoft.Maui.Handlers;
 using Microsoft.Maui.Platform;
 using VisaryNotes.App.Controls;
+using VisaryNotes.Core.Data;
 using AView = Android.Views.View;
 
 namespace VisaryNotes.App.Platforms.Android.Handlers;
@@ -12,7 +13,11 @@ namespace VisaryNotes.App.Platforms.Android.Handlers;
 /// <summary>Adds a <see cref="SelectionWebView"/>'s actions to the system text selection toolbar.</summary>
 public sealed class SelectionWebViewHandler : WebViewHandler
 {
-    protected override global::Android.Webkit.WebView CreatePlatformView() => new SelectionPlatformWebView(this, Context);
+    /// <summary>The view fills its place. Without that Android tells the page that the screen has no height (100vh is 0).</summary>
+    protected override global::Android.Webkit.WebView CreatePlatformView() => new SelectionPlatformWebView(this, Context)
+    {
+        LayoutParameters = new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+    };
 
     private sealed class SelectionPlatformWebView(WebViewHandler handler, Context context) : MauiWebView(handler, context)
     {
@@ -27,11 +32,11 @@ public sealed class SelectionWebViewHandler : WebViewHandler
         private ActionMode.ICallback? Wrap(ActionMode.ICallback? callback) =>
             callback is null || _handler.VirtualView is not SelectionWebView { SelectionActions.Count: > 0 } view
                 ? callback
-                : new Callback(callback, view, this);
+                : new Callback(callback, view);
     }
 
     /// <summary>The page's own callback, with the app's actions placed first.</summary>
-    private sealed class Callback(ActionMode.ICallback inner, SelectionWebView view, global::Android.Webkit.WebView web) : ActionMode.Callback2
+    private sealed class Callback(ActionMode.ICallback inner, SelectionWebView view) : ActionMode.Callback2
     {
         private const int Group = 0x5649; // "VI"
         private const int FirstId = 0x56490000;
@@ -55,15 +60,19 @@ public sealed class SelectionWebViewHandler : WebViewHandler
             if (item is null || item.GroupId != Group)
                 return inner.OnActionItemClicked(mode, item);
             var action = view.SelectionActions[item.ItemId - FirstId];
-            web.EvaluateJavascript("(function(){var t=String(window.getSelection()).trim();window.getSelection().removeAllRanges();return t;})()",
-                new Result(json =>
-                {
-                    var text = string.IsNullOrEmpty(json) || json == "null" ? "" : JsonSerializer.Deserialize<string>(json) ?? "";
-                    if (text.Length > 0)
-                        MainThread.BeginInvokeOnMainThread(() => view.Raise(action.Id, text));
-                }));
+            // The page is asked before the toolbar closes, because closing it clears the selection.
+            _ = TakeAsync(action.Id);
             mode?.Finish();
             return true;
+        }
+
+        private async Task TakeAsync(string action)
+        {
+            if (await view.CallAsync("vnTakeSelection") is not { Length: > 0 } raw)
+                return;
+            using var json = JsonDocument.Parse(raw);
+            var r = json.RootElement;
+            view.Raise(action, new Passage(r.GetProperty("text").GetString()!, r.GetProperty("before").GetString()!, r.GetProperty("after").GetString()!, r.GetProperty("page").GetInt32()));
         }
 
         public override void OnDestroyActionMode(ActionMode? mode) => inner.OnDestroyActionMode(mode);
@@ -84,10 +93,5 @@ public sealed class SelectionWebViewHandler : WebViewHandler
             for (var i = 0; i < view.SelectionActions.Count; i++)
                 menu.Add(Group, FirstId + i, i, view.SelectionActions[i].Label)?.SetShowAsAction(ShowAsAction.Always);
         }
-    }
-
-    private sealed class Result(Action<string?> done) : Java.Lang.Object, global::Android.Webkit.IValueCallback
-    {
-        public void OnReceiveValue(Java.Lang.Object? value) => done(value?.ToString());
     }
 }

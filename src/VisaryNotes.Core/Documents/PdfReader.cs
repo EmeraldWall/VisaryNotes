@@ -1,119 +1,101 @@
-using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.DocumentLayoutAnalysis;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.PageSegmenter;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.ReadingOrderDetector;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.WordExtractor;
-using UglyToad.PdfPig.Exceptions;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
 /// <summary>
-/// Reads PDF files with PdfPig (Apache 2.0). Reading view gets the text, reflowed: words are grouped into
-/// blocks (Docstrum), blocks are put in reading order, larger text becomes headings and words split by a
-/// hyphen at a line end are joined again. Original view does not use these blocks: the app draws the real
-/// pages with the Android PDF renderer, using the page sizes kept in <see cref="Document.FixedPages"/>.
+/// Reflows PDF pages with PdfPig (Apache 2.0) for Reading view: words are grouped into blocks (Docstrum), blocks are
+/// put in reading order, larger text becomes headings and words split by a hyphen at a line end are joined again.
+/// The reader asks <see cref="PdfSession"/> for one page at a time. <see cref="Read"/> reflows a whole file.
 /// </summary>
 public static class PdfReader
 {
-    /// <summary>Text extraction stops here; Original view still shows every page.</summary>
-    public const int MaxReflowPages = 1500;
-
     private const double PointsToMm = 25.4 / 72;
 
     public static Document Read(Stream stream, string fileName)
     {
-        var bytes = ReadLimits.ReadAll(stream);
-        if (bytes.Length < 5 || !System.Text.Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 1024)).Contains("%PDF-"))
-            throw new DocumentReadException("This file is not a PDF.");
-
-        PdfDocument pdf;
-        try
-        {
-            pdf = PdfDocument.Open(bytes, new ParsingOptions { UseLenientParsing = true });
-        }
-        catch (PdfDocumentEncryptedException ex)
-        {
-            throw new DocumentReadException("This PDF is password protected.", ex);
-        }
-        catch (Exception ex) when (ex is not DocumentReadException)
-        {
-            throw new DocumentReadException("This PDF is damaged and could not be opened.", ex);
-        }
-
-        using (pdf)
-        {
-            var doc = new Document { Format = DocumentFormat.Pdf };
-            var title = pdf.Information.Title?.Trim();
-            doc.Title = string.IsNullOrEmpty(title) ? Path.GetFileNameWithoutExtension(fileName) : title;
-            var author = pdf.Information.Author?.Trim();
-            doc.Author = string.IsNullOrEmpty(author) ? null : author;
-
-            var pages = new List<(List<(TextBlock Block, double Size)> Blocks, List<(double Top, ImageBlock Image)> Images)>();
-            var sizes = new Dictionary<int, long>();
-            for (var n = 1; n <= pdf.NumberOfPages; n++)
-            {
-                Page page;
-                try
-                {
-                    page = pdf.GetPage(n);
-                }
-                catch (Exception)
-                {
-                    doc.Warnings.Add($"Page {n} could not be read.");
-                    doc.FixedPages.Add(PageSetup.A4 with { MarginTopMm = 0, MarginRightMm = 0, MarginBottomMm = 0, MarginLeftMm = 0 });
-                    continue;
-                }
-                doc.FixedPages.Add(new PageSetup(page.Width * PointsToMm, page.Height * PointsToMm, 0, 0, 0, 0));
-                if (n > MaxReflowPages)
-                    continue;
-                pages.Add(ReadPage(page, sizes));
-            }
-            if (pdf.NumberOfPages > MaxReflowPages)
-                doc.Warnings.Add($"Reading view shows the first {MaxReflowPages} pages. Original view shows them all.");
-
-            var body = HistogramMedian(sizes);
-            foreach (var (blocks, images) in pages)
-            {
-                var imageIndex = 0;
-                foreach (var (block, size) in blocks)
-                {
-                    // Images sit between the blocks by their position on the page.
-                    while (imageIndex < images.Count && images[imageIndex].Top >= block.BoundingBox.Top)
-                        doc.Blocks.Add(images[imageIndex++].Image);
-                    AddBlock(doc, block, body);
-                }
-                while (imageIndex < images.Count)
-                    doc.Blocks.Add(images[imageIndex++].Image);
-            }
-
-            if (!doc.Blocks.OfType<Paragraph>().Any() && !doc.Blocks.OfType<Heading>().Any())
-                doc.Warnings.Add("This PDF has no text layer, so it is probably scanned. Original view shows its pages.");
-            return doc;
-        }
+        using var pdf = PdfSession.Open(ReadLimits.ReadAll(stream), fileName);
+        var doc = new Document { Format = DocumentFormat.Pdf, Title = pdf.Title, Author = pdf.Author };
+        for (var n = 1; n <= pdf.Pages.Count; n++)
+            doc.Blocks.AddRange(pdf.Blocks(n));
+        if (!pdf.HasText)
+            doc.Warnings.Add(ScanWarning);
+        return doc;
     }
 
-    private static (List<(TextBlock, double)>, List<(double, ImageBlock)>) ReadPage(Page page, Dictionary<int, long> sizes)
-    {
-        var words = NearestNeighbourWordExtractor.Instance.GetWords(page.Letters).ToList();
-        var blocks = new List<(TextBlock, double)>();
-        if (words.Count > 0)
-        {
-            var segmented = DocstrumBoundingBoxes.Instance.GetBlocks(words);
-            foreach (var block in UnsupervisedReadingOrderDetector.Instance.Get(segmented))
-            {
-                var letterSizes = block.TextLines.SelectMany(l => l.Words).SelectMany(w => w.Letters).Select(l => l.PointSize).Where(s => s > 0).ToList();
-                var size = Median(letterSizes);
-                foreach (var s in letterSizes)
-                {
-                    var bucket = (int)Math.Round(s * 2);
-                    sizes[bucket] = sizes.GetValueOrDefault(bucket) + 1;
-                }
-                blocks.Add((block, size));
-            }
-        }
+    public static string ScanWarning => T("This PDF is a scan, so it has pictures of pages and no text to select or search.");
 
-        var images = new List<(double, ImageBlock)>();
+    /// <summary>
+    /// The letters of a page with the text they stand for. In Hindi and other scripts where letters join and change
+    /// places, a PDF draws shapes that are not letters and keeps the real text beside them (ActualText). Reading the
+    /// shapes alone gives words that look nearly right but cannot be searched or copied.
+    /// </summary>
+    internal static List<Letter> Letters(Page page)
+    {
+        var real = new Dictionary<Letter, Letter?>(ReferenceEqualityComparer.Instance);
+        void Visit(MarkedContentElement span, int depth)
+        {
+            var letters = span.Letters;
+            if (!string.IsNullOrEmpty(span.ActualText) && letters.Count > 0 && !span.ActualText.Trim().Contains(' ')
+                && letters.All(l => Math.Abs(l.StartBaseLine.Y - letters[0].StartBaseLine.Y) < 0.5))
+            {
+                var (first, last) = (letters[0], letters[^1]);
+                foreach (var l in letters)
+                    real[l] = null;
+                real[first] = new Letter(span.ActualText.Trim('\uFEFF'), first.BoundingBox, first.GlyphRectangleLoose, first.StartBaseLine, last.EndBaseLine, letters.Sum(l => l.Width), first.FontSize,
+                    first.FontDetails, first.RenderingMode, first.StrokeColor, first.FillColor, first.PointSize, first.TextSequence);
+                return;
+            }
+            if (depth < 64)
+                foreach (var child in span.Children)
+                    Visit(child, depth + 1);
+        }
+        foreach (var span in page.GetMarkedContents())
+            Visit(span, 0);
+        // A shape the file gives no text for comes out as a control character.
+        return page.Letters.Select(l => real.TryGetValue(l, out var fixedLetter) ? fixedLetter : l)
+            .Where(l => l is not null && !(l.Value.Length > 0 && l.Value.All(char.IsControl))).ToList()!;
+    }
+
+    /// <summary>The size most of the text is set in, from a few sample pages.</summary>
+    internal static double BodySize(IEnumerable<Page> pages)
+    {
+        var sizes = new Dictionary<int, long>();
+        foreach (var s in pages.SelectMany(Letters).Select(l => l.PointSize).Where(s => s > 0))
+        {
+            var bucket = (int)Math.Round(s * 2);
+            sizes[bucket] = sizes.GetValueOrDefault(bucket) + 1;
+        }
+        return HistogramMedian(sizes);
+    }
+
+    /// <summary>Adds the blocks of one page to a document, images between the text by their place on the page.</summary>
+    internal static void Reflow(Document doc, Page page, double body)
+    {
+        var (blocks, images) = ReadPage(page);
+        var imageIndex = 0;
+        foreach (var block in blocks)
+        {
+            while (imageIndex < images.Count && images[imageIndex].Top >= block.BoundingBox.Top)
+                doc.Blocks.Add(images[imageIndex++].Image);
+            AddBlock(doc, block, body);
+        }
+        while (imageIndex < images.Count)
+            doc.Blocks.Add(images[imageIndex++].Image);
+    }
+
+    private static (List<TextBlock> Blocks, List<(double Top, ImageBlock Image)> Images) ReadPage(Page page)
+    {
+        var words = NearestNeighbourWordExtractor.Instance.GetWords(Letters(page)).ToList();
+        var blocks = new List<TextBlock>();
+        if (words.Count > 0)
+            blocks.AddRange(UnsupervisedReadingOrderDetector.Instance.Get(DocstrumBoundingBoxes.Instance.GetBlocks(words)));
+
+        var images = new List<(double Top, ImageBlock Image)>();
         try
         {
             foreach (var img in page.GetImages())
@@ -123,7 +105,13 @@ public static class PdfReader
                     continue;
                 byte[]? data = null;
                 if (img.TryGetPng(out var png))
+                {
+                    // A picture of one flat colour is the shadow or shade of something, cut out by a mask that is not
+                    // read here. It packs down to almost nothing.
+                    if (png.Length * 8.0 / Math.Max(1, (double)img.WidthInSamples * img.HeightInSamples) < 0.05)
+                        continue;
                     data = png;
+                }
                 else if (img.RawBytes.Length > 2 && img.RawBytes[0] == 0xFF && img.RawBytes[1] == 0xD8)
                     data = img.RawBytes.ToArray();
                 var mime = OdtReader.DetectImageMime(data);

@@ -8,6 +8,8 @@ namespace VisaryNotes.Core.Tests;
 
 internal static class Fixture
 {
+    public static byte[] Bytes(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
+
     public static LoadedDocument Load(string name)
     {
         using var s = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", name));
@@ -147,7 +149,7 @@ public class PdfReaderTests
     [Fact]
     public void Reflows_text_into_headings_paragraphs_and_lists()
     {
-        var doc = _loaded.Model!;
+        var doc = PdfReader.Read(new MemoryStream(Fixture.Bytes("sample.pdf")), "sample.pdf");
         Assert.Equal("Visary Sample", doc.Title);
         Assert.Equal("Quarterly Reading Notes", doc.Blocks.OfType<Heading>().First().Text);
         Assert.Contains(doc.Blocks.OfType<Paragraph>(), p => p.Text.StartsWith("This paragraph has bold words"));
@@ -160,7 +162,7 @@ public class PdfReaderTests
     [Fact]
     public void Keeps_page_sizes_for_original_view()
     {
-        var page = Assert.Single(_loaded.Model!.FixedPages);
+        var page = Assert.Single(_loaded.Pdf!.Pages);
         Assert.Equal(210, page.WidthMm, 0);
         Assert.Equal(297, page.HeightMm, 0);
     }
@@ -169,8 +171,29 @@ public class PdfReaderTests
     public void Original_view_lays_out_one_placeholder_per_page()
     {
         var html = _loaded.Html(ViewMode.Original, new ReaderSettings(ThemeCatalog.Get("Daylight")));
-        Assert.Contains("data-pdf-page=\"1\"", html);
-        Assert.DoesNotContain("data-pdf-page=\"2\"", html);
+        Assert.Contains("data-page=\"1\"", html);
+        Assert.DoesNotContain("data-page=\"2\"", html);
+    }
+
+    [Fact]
+    public void Words_sit_inside_the_page_in_reading_order_and_match_the_searchable_text()
+    {
+        var pdf = _loaded.Pdf!;
+        var words = pdf.Words(1);
+        Assert.Equal("Quarterly", words[0].Text);
+        Assert.All(words, w => Assert.True(w.X >= 0 && w.Y >= 0 && w.X + w.Width <= 1.01 && w.Y + w.Height <= 1.01, w.ToString()));
+        Assert.StartsWith("Quarterly Reading Notes\n", pdf.PageText(1));
+        Assert.Equal(1, pdf.Count(1, "quarterly   READING"));
+        Assert.True(_loaded.HasText);
+    }
+
+    [Fact]
+    public void A_closed_pdf_answers_with_nothing_instead_of_failing()
+    {
+        var pdf = PdfSession.Open(Fixture.Bytes("sample.pdf"), "sample.pdf");
+        pdf.Dispose();
+        Assert.Empty(pdf.Words(1));
+        Assert.Empty(pdf.Blocks(1));
     }
 
     [Theory]

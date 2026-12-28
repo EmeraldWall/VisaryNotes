@@ -24,6 +24,9 @@ public static partial class NoteTasks
     [GeneratedRegex(@"\s*\(@(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)")]
     private static partial Regex DueMark();
 
+    [GeneratedRegex(@"^#{1,6} +(\S.*)$")]
+    private static partial Regex Heading();
+
     public static IReadOnlyList<NoteTask> Parse(string body)
     {
         var tasks = new List<NoteTask>();
@@ -46,6 +49,9 @@ public static partial class NoteTasks
         return tasks;
     }
 
+    /// <summary>A line as people read it, without its reminder marks.</summary>
+    public static string WithoutTimes(string line) => DueMark().Replace(line, "");
+
     /// <summary>When a task reminds: its time, or the morning of its day.</summary>
     public static DateTime? ReminderAt(NoteTask task) =>
         task.Due is not { } due ? null : task.HasTime ? due : due.Date.AddHours(DayReminderHour);
@@ -55,10 +61,12 @@ public static partial class NoteTasks
             ? m.Groups[1].Value + (m.Groups[2].Value == " " ? "x" : " ") + m.Groups[3].Value + m.Groups[4].Value
             : l);
 
-    /// <summary>Sets or clears a line's reminder. A line that is not a task becomes one.</summary>
+    /// <summary>Sets or clears a line's reminder. A line that is not a task becomes one, except a heading: its task goes below it.</summary>
     public static string SetDue(string body, int line, DateTime? due, bool hasTime = true) => EditLine(body, line, l =>
     {
         string head, rest;
+        if (Heading().Match(l) is { Success: true } h)
+            return due is { } day ? $"{l}\n- [ ] {h.Groups[1].Value.Trim()} {Mark(day, hasTime)}" : l;
         if (TaskLine().Match(l) is { Success: true } m)
         {
             head = m.Groups[1].Value + m.Groups[2].Value + "] ";
@@ -80,6 +88,12 @@ public static partial class NoteTasks
 
     public static string Mark(DateTime due, bool hasTime = true) =>
         "(@" + due.ToString(hasTime ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd", CultureInfo.InvariantCulture) + ")";
+
+    internal static string WithoutDue(string text) => DueMark().Replace(text, "");
+
+    /// <summary>The first reminder time written in a text: where it is and what it says. Null when there is none.</summary>
+    internal static (int Start, int Length, DateTime Due, bool HasTime)? FindDue(string text) =>
+        DueMark().Match(text) is { Success: true } m && ReadDue(m.Value) is ({ } due, var hasTime) ? (m.Index, m.Length, due, hasTime) : null;
 
     private static (DateTime? Due, bool HasTime) ReadDue(string text)
     {

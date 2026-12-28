@@ -1,8 +1,8 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
@@ -62,43 +62,10 @@ public sealed class OdtReader
 
     private static Document ReadPackage(byte[] bytes)
     {
-        using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
-        if (zip.Entries.Count > ReadLimits.MaxZipEntries)
-            throw new DocumentReadException("The ODT package has too many entries.");
-        long total = 0;
-        foreach (var e in zip.Entries)
-        {
-            if (e.FullName.Contains("..") || e.FullName.StartsWith('/'))
-                throw new DocumentReadException("The ODT package contains an unsafe path.");
-            total += e.Length;
-            if (total > ReadLimits.MaxUncompressedBytes)
-                throw new DocumentReadException("The ODT package expands to more than the allowed size.");
-        }
-
-        XDocument? Entry(string name)
-        {
-            var e = zip.GetEntry(name);
-            if (e is null)
-                return null;
-            using var s = e.Open();
-            return LoadXml(s);
-        }
-
-        var content = Entry("content.xml") ?? throw new DocumentReadException("This file has no content.xml, so it is not a valid ODT document.");
-        var styles = Entry("styles.xml");
-        var meta = Entry("meta.xml");
-
-        var reader = new OdtReader(href =>
-        {
-            var e = zip.GetEntry(href.TrimStart('.', '/'));
-            if (e is null || e.Length > ReadLimits.MaxFileBytes)
-                return null;
-            using var s = e.Open();
-            using var ms = new MemoryStream();
-            s.CopyTo(ms);
-            return ms.ToArray();
-        });
-        return reader.Build(content.Root!, styles?.Root, meta?.Root);
+        using var package = new OfficePackage(bytes, "OpenDocument .odt");
+        var content = package.Xml("content.xml") ?? throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
+        var reader = new OdtReader(href => package.Bytes(href.TrimStart('.', '/')));
+        return reader.Build(content, package.Xml("styles.xml"), package.Xml("meta.xml"));
     }
 
     private static Document ReadFlat(byte[] bytes)
@@ -110,11 +77,11 @@ public sealed class OdtReader
         }
         catch (XmlException ex)
         {
-            throw new DocumentReadException("This file is not a valid ODT or flat ODT document.", ex);
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."), ex);
         }
         var root = xml.Root!;
         if (root.Name != Office + "document")
-            throw new DocumentReadException("This file is not a flat ODT document.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         var reader = new OdtReader(_ => null);
         return reader.Build(root, root, root);
     }
@@ -162,7 +129,7 @@ public sealed class OdtReader
         _doc.Author = metaRoot?.Element(Dc + "creator")?.Value.Trim() ?? metaRoot?.Element(Meta + "initial-creator")?.Value.Trim();
 
         var body = content.Descendants(Office + "text").FirstOrDefault()
-            ?? throw new DocumentReadException("This document has no text body.");
+            ?? throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
         ReadBlocks(body, _doc.Blocks, 0);
         return _doc;
     }
@@ -195,7 +162,7 @@ public sealed class OdtReader
     private void ReadBlocks(XElement parent, List<Block> into, int depth)
     {
         if (depth > ReadLimits.MaxNestingDepth)
-            throw new DocumentReadException("The document is nested too deeply.");
+            throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
 
         foreach (var el in parent.Elements())
         {
@@ -350,7 +317,7 @@ public sealed class OdtReader
         {
             var textBox = frame.Element(Draw + "text-box");
             if (textBox is not null)
-                _doc.Warnings.Add("A text box was flattened into the page.");
+                _doc.Warnings.Add(T("A text box was flattened into the page."));
             return;
         }
 
@@ -375,7 +342,7 @@ public sealed class OdtReader
         var mime = DetectImageMime(data);
         if (data is null || mime is null)
         {
-            _doc.Warnings.Add("An image in an unsupported format was skipped.");
+            _doc.Warnings.Add(T("An image in an unsupported format was skipped."));
             return;
         }
         var alt = frame.Element(Svg + "title")?.Value ?? frame.Element(Svg + "desc")?.Value ?? (string?)frame.Attribute(Draw + "name");

@@ -1,30 +1,40 @@
-using System.Globalization;
 using System.Text.Json;
-using System.Web;
 using VisaryNotes.App.Controls;
 using VisaryNotes.App.Services;
 using VisaryNotes.Core.Data;
 using VisaryNotes.Core.Documents;
 using VisaryNotes.Core.Rendering;
 using VisaryNotes.Core.Theming;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Pages;
 
-/// <summary>Reading and Original views with highlights and Quote to note.</summary>
+/// <summary>
+/// Shows a document in its two views, with highlights, find and Quote to note.
+/// Routes: reader?doc=, with hl= to open at a highlight, find= to open at a match, and back=app when another app sent
+/// the file, so the system's Back returns to that app.
+/// </summary>
 public partial class ReaderPage : ContentPage, IQueryAttributable
 {
+    /// <summary>Pages the page itself keeps beyond the ones it asked for (KEEP in reader.js).</summary>
+    private const int Kept = 4;
+
     private readonly LibraryRepository _repo;
     private readonly DocumentService _docs;
     private readonly SettingsService _settings;
     private readonly ThemeService _themes;
+    private readonly WebChrome _chromeSync;
     private OpenedDocument? _opened;
+    private bool _closed;
+    private IReadOnlyList<HighlightMark> _marks = [];
     private ViewMode _mode = ViewMode.Reading;
     private double _progress;
+    private int _page;
     private bool _chrome = true;
-    private int _highlightCount;
-    private readonly WebChrome _chromeSync;
-    private CancellationTokenSource? _pdfRender;
     private bool _pageReady;
+    private bool _backToApp;
+    private int _goToMark;
+    private string? _goToMatch;
 
     public ReaderPage(LibraryRepository repo, DocumentService docs, SettingsService settings, ThemeService themes)
     {
@@ -35,197 +45,494 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         InitializeComponent();
 
         _chromeSync = new WebChrome(Web, () => Top, () => Dock);
-        _chromeSync.Track(Top, Dock, Pill, ModeBar);
+        _chromeSync.Track(Top, Dock, Tools);
 
-        Modes.SetItems(["Reading", "Original"], 0);
         Modes.SelectedChanged += async (_, i) =>
         {
             _mode = (ViewMode)i;
             await RenderAsync();
         };
         Web.Navigating += OnWebNavigating;
-        Web.SelectionActions = [new SelectionAction("quote", "Quote to note"), new SelectionAction("highlight", "Highlight")];
-        Web.SelectionActionChosen += async (_, chosen) => await OnSelectionActionAsync(chosen.Id, chosen.Text);
+        Web.SelectionActions = [new SelectionAction("quote", T("Quote to note")), new SelectionAction("highlight", T("Highlight"))];
+        Web.SelectionActionChosen += async (_, chosen) => await OnSelectionActionAsync(chosen.Id, chosen.Passage);
         Web.Navigated += async (_, _) => await OnPageReadyAsync();
         CloseSheet.Content = Icons.Make(Icons.Close);
         CloseSheet.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => ShowSheet(false)) });
+        SendThought.Content = Icons.Make(Icons.Send, "AccentText");
+        SendThought.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await AddThoughtAsync()) });
         OpenNote.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await OpenLinkedNoteAsync()) });
         FindPrev.Content = Icons.Make(Icons.Up);
         FindNext.Content = Icons.Make(Icons.Down);
         FindClose.Content = Icons.Make(Icons.Close);
-        FindPrev.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => FindStep(false)) });
-        FindNext.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => FindStep(true)) });
+        FindPrev.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => FindStep(-1)) });
+        FindNext.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => FindStep(1)) });
         FindClose.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => SetFinding(false)) });
-        FindEntry.TextChanged += (_, e) => Find(e.NewTextValue);
-        FindEntry.Completed += (_, _) => FindStep(true);
+        FindEntry.TextChanged += async (_, e) => await FindAsync(e.NewTextValue ?? "");
+        FindEntry.Completed += (_, _) => FindStep(1);
         Thought.Completed += async (_, _) => await AddThoughtAsync();
         SizeChanged += (_, _) => Sheet.HeightRequest = Height * 0.55;
     }
 
+    // Opening and closing
+
     public async void ApplyQueryAttributes(IDictionary<string, object> query)
     {
-        if (!query.TryGetValue("doc", out var raw) || !int.TryParse(raw?.ToString(), out var id))
+        string? Value(string key) => query.TryGetValue(key, out var v) ? Uri.UnescapeDataString(v?.ToString() ?? "") : null;
+        // Shell applies the same query again when the user comes back from another page.
+        if (_opened is not null || !int.TryParse(Value("doc"), out var id))
             return;
-        _opened = await _docs.OpenEntryAsync(id);
-        if (_opened is null)
+        int.TryParse(Value("hl"), out _goToMark);
+        _goToMatch = Value("find");
+        _backToApp = Value("back") == "app";
+
+        OpenedDocument? opened;
+        try
         {
-            await BottomSheet.AlertAsync(this, "Document not found", "This document is no longer available.");
-            await Shell.Current.GoToAsync("..");
+            Top.Title = (await _repo.GetDocumentAsync(id))?.DisplayName ?? "";
+            opened = await OpenAsync(id);
+            if (opened is null)
+                return;
+            _marks = await _repo.GetHighlightsAsync(opened.Entry.Id);
+        }
+        catch (Exception ex)
+        {
+            await LeaveAsync(T("This file could not be opened"), DocumentService.Reason(ex));
+            return;
+        }
+        if (_closed)
+        {
+            // The user went back before the file was open.
+            opened.Document.Dispose();
             return;
         }
 
-        var entry = _opened.Entry;
+        _opened = opened;
+        var (entry, doc) = (opened.Entry, opened.Document);
         _progress = entry.Progress;
-        _mode = _opened.Document.Kind == DocumentKind.Markdown ? ViewMode.Reading : (ViewMode)entry.ViewMode;
-        // A scanned PDF has no text to reflow, so it opens on its pages.
-        if (_opened.Document.Kind == DocumentKind.Pdf && _opened.Document.PlainText().Length == 0)
-            _mode = ViewMode.Original;
-        Modes.Selected = (int)_mode;
-        ModeBar.IsVisible = _opened.Document.Kind != DocumentKind.Markdown;
-        FileName.Text = entry.DisplayName;
-        Warning.Text = _opened.Warning;
-        Warning.IsVisible = _opened.Warning is not null;
-        _highlightCount = (await _repo.GetHighlightsAsync(entry.Id)).Count;
+        var pagesOnly = !doc.HasText;
+        var textOnly = !doc.HasOriginal || opened.Password is not null && !CanDrawLocked;
+        _mode = pagesOnly ? ViewMode.Original : textOnly ? ViewMode.Reading : (ViewMode)entry.ViewMode;
+        Modes.SetItems(doc.IsSheet ? [T("Cards"), T("Table")] : doc.IsSlides ? [T("Text"), T("Slides")] : [T("Reading"), T("Original")], (int)_mode);
+        Modes.IsVisible = !pagesOnly && !textOnly;
+        if (doc.HasText)
+            Top.Trailing = Pressable.Quiet(Icons.Make(Icons.Search), T("Find in document"), () => SetFinding(true));
+        Top.Title = entry.DisplayName;
+        _docs.Changed += OnNamesChanged;
+        WebRestart.Restarted += OnWebRestarted;
+        WebRestart.GaveUp += OnWebGaveUp;
         PublishToWidget();
-        BuildPill();
+        BuildTools();
         await RenderAsync();
-        ShowQuoteTipOnce();
+        if (pagesOnly)
+            _ = Notice.ShowAsync(this, PdfReader.ScanWarning, above: Dock);
+        else
+            ShowQuoteTipOnce();
     }
 
-    private void BuildPill()
+    /// <summary>Opens the document, asking for its password until the right one is given. Null when the user gave up.</summary>
+    private async Task<OpenedDocument?> OpenAsync(int id)
     {
-        Pill.SetActions(
-        [
-            new PillAction(Icons.Back, "Back to Library", () => Shell.Current.GoToAsync("..")),
-            new PillAction(Icons.Notes, _highlightCount > 0 ? $"Notes ({_highlightCount})" : "Notes", () => ShowLinkedNoteAsync(), IsPrimary: true),
-            new PillAction(Icons.More, "More reading tools", MoreAsync)
-        ]);
-    }
-
-    private async Task RenderAsync()
-    {
-        if (_opened is null)
-            return;
-        var highlights = await _repo.GetHighlightsAsync(_opened.Entry.Id);
-        // The page reserves the bars' space from the first frame (sizes from the design tokens); the
-        // WebChrome sync refines it. Text also follows Android's system font size.
-        var pillRow = ThemeCatalog.Token("space", "sp-3") + ThemeCatalog.Token("size", "h-control") + 2 * ThemeCatalog.Token("space", "sp-1");
-        var modeBar = ModeBar.IsVisible ? ThemeCatalog.Token("size", "h-control") + 2 * ThemeCatalog.Token("space", "sp-2") : 0;
-        var settings = new ReaderSettings(_themes.Current, _settings.ReadingFontSize * SystemFontScale(), AllowRemoteImages: _settings.AllowRemoteImages,
-            TopInsetPx: ThemeCatalog.Token("size", "h-strip"), BottomInsetPx: pillRow + modeBar);
-        var html = await Task.Run(() => _opened.Document.Html(_mode, settings, highlights));
-        _pageReady = false;
-        Web.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
-        ShowProgress();
-    }
-
-    private void ShowProgress() => Progress.Text = $"{Math.Round(_progress * 100)}%";
-
-    /// <summary>
-    /// Runs once per page load. Both the WebView's Navigated event and the page's own "ready" message call it,
-    /// because either can be missed, but the work (scroll back, draw PDF pages) must not run twice: a second
-    /// run restarted the PDF drawing from page one.
-    /// </summary>
-    private async Task OnPageReadyAsync()
-    {
-        if (_pageReady)
-            return;
-        _pageReady = true;
-        _chromeSync.Sync();
-        await Web.EvaluateJavaScriptAsync($"window.vnScrollTo && window.vnScrollTo({_progress.ToString(CultureInfo.InvariantCulture)})");
-        StartPdfPages();
-    }
-
-    /// <summary>In Original view a PDF's pages are drawn natively and handed to the page as they finish.</summary>
-    private void StartPdfPages()
-    {
-        _pdfRender?.Cancel();
-        if (_opened is not { Document.Kind: DocumentKind.Pdf } || _mode != ViewMode.Original)
-            return;
-#if ANDROID
-        var cancel = new CancellationTokenSource();
-        _pdfRender = cancel;
-        // Twice the screen width, so a page stays sharp when pinch zoomed.
-        var width = (int)Math.Min(DeviceDisplay.Current.MainDisplayInfo.Width, DeviceDisplay.Current.MainDisplayInfo.Height) * 2;
-        var key = Path.GetFileNameWithoutExtension(_opened.Entry.Uri);
-        _ = Platforms.Android.PdfPages.RenderAsync(_opened.Entry.Uri, key, width,
-            (n, url) => MainThread.InvokeOnMainThreadAsync(() => Web.EvaluateJavaScriptAsync($"window.vnPdfPage({n},{JsonSerializer.Serialize(url)})")),
-            cancel.Token).ContinueWith(t =>
+        string? password = null;
+        while (true)
+        {
+            try
             {
-                if (t.Exception is { } ex && !cancel.IsCancellationRequested)
-                    MainThread.BeginInvokeOnMainThread(() =>
-                    {
-                        Warning.Text = "The pages of this PDF could not be drawn. Reading view still shows its text.";
-                        Warning.IsVisible = true;
-                    });
-            }, TaskScheduler.Default);
-#endif
-    }
-
-    private async void OnWebNavigating(object? sender, WebNavigatingEventArgs e)
-    {
-        if (e.Url.StartsWith("file:///android_asset/", StringComparison.Ordinal) || e.Url.StartsWith("data:", StringComparison.Ordinal))
-            return;
-        e.Cancel = true;
-
-        if (!e.Url.StartsWith("visary://", StringComparison.Ordinal))
-        {
-            // Links in documents open in the browser, never inside the reader.
-            if (Uri.TryCreate(e.Url, UriKind.Absolute, out var link) && link.Scheme is "http" or "https" or "mailto")
-                await Launcher.Default.OpenAsync(link);
-            return;
-        }
-
-        var uri = new Uri(e.Url);
-        var args = HttpUtility.ParseQueryString(uri.Query);
-        if (_opened is null)
-            return;
-        var id = _opened.Entry.Id;
-
-        switch (uri.Host)
-        {
-            case "ready":
-                await OnPageReadyAsync();
-                break;
-            case "tap":
-                SetChrome(!_chrome);
-                break;
-            case "progress":
-                if (double.TryParse(args["f"], NumberStyles.Float, CultureInfo.InvariantCulture, out var f))
+                var opening = _docs.OpenAsync(id, password);
+                _ = SayOpeningAsync(opening);
+                if (await opening is { } opened)
+                    return opened;
+                await LeaveAsync(T("Document not found"), T("The file is no longer on this phone. Your notes and quotes from it are kept."));
+                return null;
+            }
+            catch (PasswordNeededException)
+            {
+                password = await BottomSheet.PromptAsync(this, T("This file needs a password"), "", T("Open"), T("Password"),
+                    password is null
+                        ? T("The sender usually tells you what it is, such as a date of birth or an account number. VisaryNotes does not store it.")
+                        : T("That password did not work. Check capital letters and spaces, then try again."),
+                    password: true);
+                if (password is null)
                 {
-                    _progress = f;
-                    ShowProgress();
-                    await _repo.SetProgressAsync(id, f, (int)_mode);
+                    await Go.BackAsync(this);
+                    return null;
                 }
-                break;
+            }
         }
     }
 
-    /// <summary>Quote to note and Highlight, chosen in the system's selection toolbar.</summary>
-    private async Task OnSelectionActionAsync(string action, string text)
+    /// <summary>Most files open at once. A long one says that it is on its way.</summary>
+    private async Task SayOpeningAsync(Task opening)
     {
-        if (_opened is null)
+        if (await Task.WhenAny(opening, Task.Delay(700)) != opening)
+            await Notice.ShowAsync(this, T("Opening the file"), above: Dock, until: opening);
+    }
+
+    private async Task LeaveAsync(string title, string message)
+    {
+        if (_closed)
             return;
-        var id = _opened.Entry.Id;
-        if (action == "quote")
-        {
-            await _repo.QuoteToNoteAsync(id, _opened.Entry.DisplayName, text);
-            await MarkAsync(text);
-            // Confirm without covering the page, so reading continues; the note is one tap away.
-            _ = Notice.ShowAsync(this, "Quoted into your note", "View", ShowLinkedNoteAsync, Dock);
-        }
-        else if (action == "highlight")
-        {
-            await _repo.AddHighlightAsync(id, text);
-            await MarkAsync(text);
-        }
+        await BottomSheet.AlertAsync(this, title, message);
+        await Go.BackAsync(this);
+    }
+
+    private async void OnNamesChanged()
+    {
+        if (_opened is not { } opened || await _repo.GetDocumentAsync(opened.Entry.Id) is not { } now)
+            return;
+        opened.Entry.DisplayName = now.DisplayName;
+        Top.Title = now.DisplayName;
     }
 
     protected override void OnDisappearing()
     {
         base.OnDisappearing();
-        _pdfRender?.Cancel();
         PublishToWidget();
+        // Another page may only be covering this one.
+        Dispatcher.Dispatch(() =>
+        {
+            if (Shell.Current?.Navigation.NavigationStack.Contains(this) != true)
+                Close();
+        });
+    }
+
+    /// <summary>Gives back what an open file holds: a PDF keeps all of itself in memory.</summary>
+    private void Close()
+    {
+        _closed = true;
+        _render++;
+        _findCancel?.Cancel();
+        _docs.Changed -= OnNamesChanged;
+        WebRestart.Restarted -= OnWebRestarted;
+        WebRestart.GaveUp -= OnWebGaveUp;
+        ClosePages();
+        _opened?.Document.Dispose();
+        _opened = null;
+    }
+
+    /// <summary>The two views where the file has them, then its notes, then the rest. On the left for a left hand.</summary>
+    private void BuildTools()
+    {
+        var notes = CommandBar.Button(Icons.Notes, _marks.Count > 0 ? T("Notes ({0})", _marks.Count) : T("Notes"), ShowLinkedNoteAsync);
+        var more = CommandBar.Button(Icons.More, T("More"), MoreAsync);
+        View[] order = !Modes.IsVisible ? [notes, more] : _settings.Hand == Handedness.Left ? [more, notes, Modes] : [Modes, notes, more];
+        ToolRow.Clear();
+        ToolRow.ColumnDefinitions.Clear();
+        foreach (var view in order)
+        {
+            ToolRow.ColumnDefinitions.Add(new ColumnDefinition(view == Modes || !Modes.IsVisible ? GridLength.Star : GridLength.Auto));
+            ToolRow.Add(view, ToolRow.ColumnDefinitions.Count - 1);
+        }
+        Tools.IsVisible = !FindBar.IsVisible;
+    }
+
+    // The page
+
+    private async Task RenderAsync()
+    {
+        if (_opened is null)
+            return;
+        var render = ++_render;
+        // The page reserves the bars' space from the first frame (sizes from the design tokens); the
+        // WebChrome sync refines it. Text also follows Android's system font size.
+        var settings = new ReaderSettings(_themes.Current, _settings.ReadingFontSize * SystemFontScale(),
+            TopInsetPx: ThemeCatalog.Token("size", "h-strip"), BottomInsetPx: ThemeCatalog.Token("size", "h-bar"));
+        var (doc, mode, marks) = (_opened.Document, _mode, _marks);
+        string html;
+        try
+        {
+            html = await Task.Run(() => doc.Html(mode, settings, marks));
+        }
+        catch (Exception) when (render != _render)
+        {
+            // The reader left, or chose the other view, while this one was being made.
+            return;
+        }
+        if (render != _render)
+            return;
+        _pageReady = false;
+        _sent.Clear();
+        _wanted = (0, -1);
+        Web.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
+        ShowProgress();
+    }
+
+    /// <summary>Android ended the process that draws the page. The page is loaded again at the place it was.</summary>
+    private async void OnWebRestarted(WebView web)
+    {
+        if (web == Web)
+            await RenderAsync();
+    }
+
+    private async void OnWebGaveUp(WebView web)
+    {
+        if (web == Web)
+            await LeaveAsync(T("This file could not be opened"), T("This file is too large to open on a phone."));
+    }
+
+    private void ShowProgress() =>
+        Top.Caption = _opened is { Document.IsPaged: true } o ? $"{Math.Max(1, _page > 0 ? _page : (int)(_progress * o.Document.PageCount) + 1).ToString(Culture)} / {o.Document.PageCount}" : $"{Math.Round(_progress * 100)}%";
+
+    /// <summary>
+    /// Runs once per page load. Both the WebView's Navigated event and the page's own "ready" message call it,
+    /// because either can be missed.
+    /// </summary>
+    private async Task OnPageReadyAsync()
+    {
+        if (_pageReady || _opened is null)
+            return;
+        _pageReady = true;
+        _chromeSync.Sync();
+        await Web.CallAsync("vnScrollTo", _progress);
+        if (_goToMark > 0)
+        {
+            await Web.CallAsync("vnGoMark", _goToMark);
+            _goToMark = 0;
+        }
+        if (_goToMatch is { Length: > 0 } match)
+        {
+            _goToMatch = null;
+            SetFinding(true, focus: false);
+            _fromSearch = true;
+            FindEntry.Text = match;
+        }
+    }
+
+    private async void OnWebNavigating(object? sender, WebNavigatingEventArgs e)
+    {
+        if (NoteWebView.IsOwnPage(e.Url))
+            return;
+        e.Cancel = true;
+        if (PageMessages.Parse(e.Url) is not { } messages)
+        {
+            // Links in documents open in the browser, never inside the reader.
+            await NoteWebView.OpenOutsideAsync(e.Url);
+            return;
+        }
+        foreach (var m in messages)
+        {
+            if (_opened is null)
+                return;
+            switch (m.Kind)
+            {
+                case "ready":
+                    await OnPageReadyAsync();
+                    break;
+                case "tap":
+                    SetChrome(!_chrome);
+                    break;
+                case "mark":
+                    await MarkActionsAsync(m.Int("i"));
+                    break;
+                case "pages":
+                    _wanted = (Math.Max(1, m.Int("from")), Math.Min(_opened.Document.PageCount, m.Int("to")));
+                    await FeedPagesAsync();
+                    break;
+                case "rows":
+                    await SendRowsAsync(m.Int("s"), m.Int("from"), m.Int("to"));
+                    break;
+                case "row":
+                    await RowAsync(m.Int("s"), m.Int("r"));
+                    break;
+                case "progress":
+                    _progress = Math.Clamp(m.Number("f"), 0, 1);
+                    _page = m.Int("page");
+                    ShowProgress();
+                    await _repo.SetProgressAsync(_opened.Entry.Id, _progress, (int)_mode);
+                    break;
+            }
+        }
+    }
+
+    // Pages and rows, sent as the reader comes near them
+
+    private readonly HashSet<int> _sent = [];
+    private (int From, int To) _wanted = (0, -1);
+    private bool _feeding;
+    /// <summary>Counts page loads, so work for a page that is gone stops.</summary>
+    private int _render;
+
+    private async Task FeedPagesAsync()
+    {
+        // The page lets go of drawn pages that are far away, so they are sent again when the reader returns.
+        if (_mode == ViewMode.Original)
+            _sent.RemoveWhere(n => n < _wanted.From - Kept || n > _wanted.To + Kept);
+        if (_feeding)
+            return;
+        _feeding = true;
+        try
+        {
+            while (_opened is { } opened && Next() is { } n)
+            {
+                var (render, mode, doc) = (_render, _mode, opened.Document);
+                _sent.Add(n);
+                if (doc.Pdf is { } pdf && mode == ViewMode.Original)
+                {
+                    var words = Task.Run(() => HtmlRenderer.WordsJson(pdf.Words(n)));
+                    var image = await DrawPageAsync(n);
+                    if (render != _render)
+                        continue;
+                    if (image is not null)
+                        await Web.CallAsync("vnPageImage", n, image);
+                    var json = await words;
+                    if (render == _render)
+                        await Web.CallAsync("vnPageText", n, new PageMessages.Json(json));
+                }
+                else
+                {
+                    var html = await Task.Run(() => doc.PageHtml(n, mode));
+                    if (render == _render)
+                        await Web.CallAsync("vnPageFlow", n, html);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ObjectDisposedException or OperationCanceledException)
+        {
+            // The reader left while a page was being prepared.
+        }
+        finally
+        {
+            _feeding = false;
+        }
+
+        // The page in front of the reader first, then the ones around it.
+        int? Next()
+        {
+            // The page asks for one more on each side. The one in sight comes first, then those after it, then the one before.
+            var first = _wanted.From == 1 ? 1 : _wanted.From + 1;
+            return Enumerable.Range(_wanted.From, Math.Max(0, _wanted.To - _wanted.From + 1)).Where(n => !_sent.Contains(n)).OrderBy(n => n < first).ThenBy(n => n).Cast<int?>().FirstOrDefault();
+        }
+    }
+
+#if ANDROID
+    private Platforms.Android.PdfPages? _pages;
+    private bool _drawFailed;
+    private static bool CanDrawLocked => Platforms.Android.PdfPages.CanDrawLocked;
+
+    /// <summary>A PDF page as Android draws it, or null when it cannot. The page's text can still be read then.</summary>
+    private async Task<string?> DrawPageAsync(int n)
+    {
+        if (_drawFailed || _opened is not { } opened)
+            return null;
+        try
+        {
+            var pages = _pages ??= await Task.Run(() => new Platforms.Android.PdfPages(opened.Entry.Uri, opened.Password));
+            if (_closed)
+            {
+                ClosePages();
+                return null;
+            }
+            var url = await pages.DrawAsync(n, CancellationToken.None);
+            if (url is not null || _closed)
+                return url;
+        }
+        catch (Exception ex) when (ex is Java.Lang.Throwable or IOException)
+        {
+            _drawFailed = true;
+        }
+        _ = Notice.ShowAsync(this, T("Page {0} could not be drawn. Reading view may still show its text.", n), above: Dock);
+        return null;
+    }
+
+    private void ClosePages()
+    {
+        _pages?.Dispose();
+        _pages = null;
+    }
+#else
+    private static bool CanDrawLocked => false;
+    private static Task<string?> DrawPageAsync(int n) => Task.FromResult<string?>(null);
+    private static void ClosePages() { }
+#endif
+
+    private async Task SendRowsAsync(int sheet, int from, int to)
+    {
+        if (_opened?.Document.Model?.Sheets.ElementAtOrDefault(sheet - 1) is not { } s)
+            return;
+        var (render, mode) = (_render, _mode);
+        var html = await Task.Run(() => SheetRenderer.Rows(s, from, to, mode));
+        if (render == _render)
+            await Web.CallAsync("vnRows", sheet, from, to, html);
+    }
+
+    /// <summary>A row of a table by itself, because a wide row cannot be read across on a phone.</summary>
+    private async Task RowAsync(int sheet, int row)
+    {
+        if (_opened?.Document.Model?.Sheets.ElementAtOrDefault(sheet - 1) is not { } s || s.Fields(row) is not { Count: > 0 } fields)
+            return;
+        var list = new VerticalStackLayout { Spacing = ThemeCatalog.Token("space", "sp-3") };
+        foreach (var (name, value) in fields)
+            list.Add(new VerticalStackLayout
+            {
+                Children =
+                {
+                    new Label { Text = name, Style = (Style)Application.Current!.Resources["Second"] },
+                    new Label { Text = value, Style = (Style)Application.Current.Resources["Body"], MaxLines = int.MaxValue, LineBreakMode = LineBreakMode.WordWrap }
+                }
+            });
+        if (await BottomSheet.DetailsAsync(this, T("Row {0}", s.Rows[row].Number), list, T("Copy")))
+        {
+            await Clipboard.Default.SetTextAsync(string.Join('\n', fields.Select(f => $"{f.Name}: {f.Value}")));
+            _ = Notice.ShowAsync(this, T("Copied"), above: Dock);
+        }
+    }
+
+    // Highlights and quotes
+
+    /// <summary>Quote to note and Highlight, chosen in the system's selection toolbar.</summary>
+    private async Task OnSelectionActionAsync(string action, Passage passage)
+    {
+        if (_opened is null)
+            return;
+        if (action == "quote")
+            await QuoteAsync(passage);
+        else
+            await _repo.AddHighlightAsync(_opened.Entry.Id, passage);
+        await RefreshMarksAsync();
+    }
+
+    private async Task QuoteAsync(Passage passage)
+    {
+        await _repo.QuoteToNoteAsync(_opened!.Entry.Id, _opened.Entry.DisplayName, passage);
+        // Confirm without covering the page, so reading continues; the note is one tap away.
+        _ = Notice.ShowAsync(this, T("Quoted into your note"), T("View"), ShowLinkedNoteAsync, Dock);
+    }
+
+    private async Task RefreshMarksAsync()
+    {
+        if (_opened is null)
+            return;
+        _marks = await _repo.GetHighlightsAsync(_opened.Entry.Id);
+        BuildTools();
+        await Web.CallAsync("vnSetHighlights", new PageMessages.Json(HtmlRenderer.MarksJson(_marks)));
+    }
+
+    /// <summary>A tap on a highlight. Taking one off can be undone.</summary>
+    private async Task MarkActionsAsync(int id)
+    {
+        if (_marks.FirstOrDefault(m => m.Id == id) is not { } mark)
+            return;
+        await BottomSheet.MenuAsync(this, T("Highlight"), mark.Text.Length > 160 ? mark.Text[..160].TrimEnd() + "\u2026" : mark.Text,
+            new SheetOption(Icons.Quote, T("Quote to note"), async () =>
+            {
+                await QuoteAsync(new Passage(mark.Text, mark.Before, mark.After, mark.Page));
+                await RefreshMarksAsync();
+            }),
+            new SheetOption(Icons.Copy, T("Copy"), async () =>
+            {
+                await Clipboard.Default.SetTextAsync(mark.Text);
+                _ = Notice.ShowAsync(this, T("Copied"), above: Dock);
+            }),
+            new SheetOption(Icons.Delete, T("Remove highlight"), async () =>
+            {
+                if (await _repo.RemoveHighlightAsync(id) is not { } removed)
+                    return;
+                await RefreshMarksAsync();
+                _ = Notice.ShowAsync(this, T("Highlight removed"), T("Undo"), async () =>
+                {
+                    await _repo.RestoreHighlightAsync(removed);
+                    await RefreshMarksAsync();
+                }, Dock);
+            }));
     }
 
     /// <summary>Keeps the Continue Reading widget current.</summary>
@@ -243,17 +550,10 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     /// </summary>
     private void ShowQuoteTipOnce()
     {
-        if (Preferences.Default.Get("tip_quote_seen", false) || _opened?.Document.Kind == DocumentKind.Pdf && _mode == ViewMode.Original)
+        if (Preferences.Default.Get("tip_quote_seen", false) || _opened?.Document.IsSheet == true)
             return;
         Preferences.Default.Set("tip_quote_seen", true);
-        _ = Notice.ShowAsync(this, "Tip: press and hold a word, then drag to select. Highlight it or quote it into a note.", above: Dock);
-    }
-
-    private async Task MarkAsync(string text)
-    {
-        _highlightCount++;
-        BuildPill();
-        await Web.EvaluateJavaScriptAsync($"window.vnAddHighlight({JsonSerializer.Serialize(text)})");
+        _ = Notice.ShowAsync(this, T("Tip: press and hold a word, then drag to select. Highlight it or quote it into a note."), above: Dock);
     }
 
     /// <summary>A tap on the page hides all chrome for immersive reading, a second tap shows it.</summary>
@@ -265,6 +565,8 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         Dock.IsVisible = on;
     }
 
+    // Notes
+
     private WebView? _noteView;
 
     /// <summary>The linked note view is made when the sheet first opens, because a WebView is slow to create.</summary>
@@ -274,15 +576,16 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         {
             if (_noteView is null)
             {
-                // A source link to this same document just closes the sheet; the reader is already here.
-                _noteView = NoteWebView.Create(onDocument: id =>
+                _noteView = NoteWebView.Create(onDocument: async (document, highlight) =>
                 {
-                    if (id == _opened?.Entry.Id)
+                    if (document != _opened?.Entry.Id)
                     {
-                        ShowSheet(false);
-                        return Task.CompletedTask;
+                        await Go.ToAsync($"reader?doc={document}&hl={highlight}");
+                        return;
                     }
-                    return Shell.Current.GoToAsync($"reader?doc={id}");
+                    ShowSheet(false);
+                    if (highlight > 0)
+                        await Web.CallAsync("vnGoMark", highlight);
                 });
                 NoteHost.Content = _noteView;
             }
@@ -295,9 +598,9 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         if (_opened is null)
             return;
         var note = await _repo.GetLinkedNoteAsync(_opened.Entry.Id);
-        SheetTitle.Text = note?.Title ?? "No notes yet";
-        var body = note?.Body ?? "Select text in the document and choose **Quote to note**. The quote lands here with a link back to this page.";
-        var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(body), ViewMode.Reading, new ReaderSettings(_themes.Current, 16));
+        SheetTitle.Text = note?.Title ?? T("No notes yet");
+        var body = note is not null ? MarkdownRenderer.WithoutTitle(note.Body) : T("Select text in the document and choose **Quote to note**. The quote lands here with a link back to its place.");
+        var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(body, sayTime: BottomSheet.When), ViewMode.Reading, new ReaderSettings(_themes.Current, 16));
         NoteView.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
         OpenNote.IsVisible = note is not null;
         ShowSheet(true);
@@ -322,20 +625,8 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
 
     private async Task OpenLinkedNoteAsync()
     {
-        if (_opened is null)
-            return;
-        var note = await _repo.GetLinkedNoteAsync(_opened.Entry.Id);
-        if (note is not null)
-            await Shell.Current.GoToAsync($"editor?note={note.Id}");
-    }
-
-    private async Task SaveToLibraryAsync()
-    {
-        if (_opened is null)
-            return;
-        await _repo.SaveToLibraryAsync(_opened.Entry.Id);
-        _opened.Entry.InLibrary = true;
-        _ = Notice.ShowAsync(this, "Saved to Library", above: Dock);
+        if (_opened is not null && await _repo.GetLinkedNoteAsync(_opened.Entry.Id) is { } note)
+            await Go.ToAsync($"editor?note={note.Id}");
     }
 
     private static double SystemFontScale()
@@ -348,138 +639,234 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
 #endif
     }
 
-    /// <summary>
-    /// Reading tools that similar readers offer (find, contents, text size), kept in one sheet so the pill
-    /// stays at three buttons. Save to Library sits here, in the Act zone, instead of the top bar.
-    /// </summary>
-    private async Task MoreAsync()
+    // Reading tools
+
+    /// <summary>Reading tools that similar readers offer, kept in one sheet so the bar stays short.</summary>
+    private Task MoreAsync()
+    {
+        if (_opened is null)
+            return Task.CompletedTask;
+        var doc = _opened.Document;
+        return BottomSheet.MenuAsync(this, _opened.Entry.DisplayName, null,
+            doc.HasText ? new SheetOption(Icons.Search, T("Find in document"), () => { SetFinding(true); return Task.CompletedTask; }) : null,
+            new SheetOption(Icons.Contents, T("Contents"), ContentsAsync),
+            doc.IsPaged && doc.PageCount > 3 ? new SheetOption(Icons.GoToPage, T("Go to page"), GoToPageAsync) : null,
+            _mode == ViewMode.Reading ? new SheetOption(Icons.TextSize, T("Text size"), TextSizeAsync) : null,
+            new SheetOption(Icons.Share, T("Share file"), ShareAsync));
+    }
+
+    private async Task GoToPageAsync()
+    {
+        var count = _opened!.Document.PageCount;
+        var typed = await BottomSheet.PromptAsync(this, T("Go to page"), "", T("Go"), T("1 to {0}", count), keyboard: Keyboard.Numeric);
+        if (int.TryParse(typed, out var n))
+            await Web.CallAsync("vnGoPage", Math.Clamp(n, 1, count), 0);
+    }
+
+    /// <summary>The file's own table of contents, its slides or sheets, or the headings on the page.</summary>
+    private async Task ContentsAsync()
     {
         if (_opened is null)
             return;
-        var options = new List<string> { "Find in document", "Contents", "Text size" };
-        if (!_opened.Entry.InLibrary)
-            options.Insert(0, "Save to Library");
-        options.Add("Share file");
-        switch (await BottomSheet.ChooseAsync(this, _opened.Entry.DisplayName, options))
+        var doc = _opened.Document;
+        var items = new List<(int Level, string Title, int Page)>();
+        if (doc.Pdf is { } pdf)
+            items.AddRange(await Task.Run(pdf.Outline));
+        else if (doc.IsSlides)
+            items.AddRange(doc.Model!.Slides.Select(s => (1, $"{s.Number}. {(s.Title.Length > 0 ? s.Title : T("Slide {0}", s.Number))}", s.Number)));
+        else if (doc.IsSheet)
+            items.AddRange(doc.Model!.Sheets.Select((s, i) => (1, s.Name, i + 1)));
+        else if (await Web.CallAsync("vnHeadings") is { } raw)
+            items.AddRange((JsonSerializer.Deserialize<JsonElement[][]>(raw) ?? []).Select(h => (h[0].GetInt32(), h[1].GetString() ?? "", 0)));
+        if (items.Count == 0)
         {
-            case "Save to Library":
-                await SaveToLibraryAsync();
-                break;
-            case "Find in document":
-                SetFinding(true);
-                break;
-            case "Contents":
-                await ContentsAsync();
-                break;
-            case "Text size":
-                await TextSizeAsync();
-                break;
-            case "Share file":
-                await ShareAsync();
-                break;
-        }
-    }
-
-    private async Task ContentsAsync()
-    {
-        var raw = await Web.EvaluateJavaScriptAsync("window.vnHeadings ? encodeURIComponent(window.vnHeadings()) : ''");
-        var heads = new List<(int Level, string Text)>();
-        if (!string.IsNullOrEmpty(raw))
-        {
-            try
-            {
-                foreach (var h in JsonSerializer.Deserialize<JsonElement[][]>(Uri.UnescapeDataString(raw)) ?? [])
-                    heads.Add((h[0].GetInt32(), h[1].GetString() ?? ""));
-            }
-            catch (JsonException)
-            {
-            }
-        }
-        if (heads.Count == 0)
-        {
-            await BottomSheet.AlertAsync(this, "No contents", "This document has no headings to jump to. Find in document can help instead.");
+            await BottomSheet.AlertAsync(this, T("No contents"), T("This document has no list of contents or headings. Find in document can help instead."));
             return;
         }
-        // Indent by level; numbering keeps labels unique when two headings share a title.
-        var labels = heads.Select((h, i) => $"{new string(' ', (h.Level - 1) * 3)}{h.Text}​{new string('​', i)}").ToList();
-        var choice = await BottomSheet.ChooseAsync(this, "Contents", labels);
-        var index = choice is null ? -1 : labels.IndexOf(choice);
-        if (index >= 0)
-            await Web.EvaluateJavaScriptAsync($"window.vnGoHeading({index})");
-    }
-
-    private async Task TextSizeAsync()
-    {
-        var choice = await BottomSheet.ChooseAsync(this, "Text size", ["Larger", "Smaller", "Reset"], $"Now {_settings.ReadingFontSize:0}. Your phone's own text size is also applied.");
-        var size = choice switch
-        {
-            "Larger" => _settings.ReadingFontSize + 1,
-            "Smaller" => _settings.ReadingFontSize - 1,
-            "Reset" => SettingsService.DefaultReadingFontSize,
-            _ => _settings.ReadingFontSize
-        };
-        var before = _settings.ReadingFontSize;
-        _settings.ReadingFontSize = size;
-        if (Math.Abs(before - _settings.ReadingFontSize) < 0.01)
+        var top = items.Min(i => i.Level);
+        var chosen = await BottomSheet.PickAsync(this, T("Contents"), items.Select(i => (i.Title, Math.Min(i.Level - top + 1, 4))));
+        if (chosen < 0)
             return;
-        await RenderAsync();
+        if (items[chosen].Page > 0)
+            await Web.CallAsync("vnGoPage", items[chosen].Page, 0);
+        else
+            await Web.CallAsync("vnGoHeading", chosen);
     }
 
-    private void SetFinding(bool on)
+    private Task TextSizeAsync()
     {
+        async Task Set(double size)
+        {
+            var before = _settings.ReadingFontSize;
+            _settings.ReadingFontSize = size;
+            if (Math.Abs(before - _settings.ReadingFontSize) > 0.01)
+                await RenderAsync();
+        }
+        return BottomSheet.MenuAsync(this, T("Text size"), T("Now {0}. Your phone's own text size is also applied.", _settings.ReadingFontSize),
+            new SheetOption(Icons.Plus, T("Larger"), () => Set(_settings.ReadingFontSize + 1)),
+            new SheetOption(Icons.Minus, T("Smaller"), () => Set(_settings.ReadingFontSize - 1)),
+            new SheetOption(Icons.Restore, T("Reset"), () => Set(SettingsService.DefaultReadingFontSize)));
+    }
+
+    private Task ShareAsync() =>
+        _opened is null ? Task.CompletedTask : DocumentService.ShareAsync(_opened.Entry);
+
+    // Find
+
+    private CancellationTokenSource? _findCancel;
+    private List<(int Page, int At, int Row)> _hits = [];
+    private int _hit;
+    private int _found;
+    private bool _fromSearch;
+
+    private void SetFinding(bool on, bool focus = true)
+    {
+        // A hidden field can no longer ask for the keyboard to be put away.
+        if (!on)
+            FindEntry.PutAway();
         FindBar.IsVisible = on;
-        PillRow.IsVisible = !on;
+        Tools.IsVisible = !on && _opened is not null;
         if (on)
         {
-            FindEntry.Focus();
+            if (focus)
+                FindEntry.Focus();
             return;
         }
         FindEntry.Text = "";
-        FindCount.Text = "";
-        FindEntry.Unfocus();
-#if ANDROID
-        Platforms.Android.WebFind.Clear(Web);
-#endif
     }
 
-    private void Find(string? text)
+    /// <summary>
+    /// The page paints the matches it holds. For a file that is sent page by page, the matches of the whole file are
+    /// counted here at the same time, starting from where the reader is.
+    /// </summary>
+    private async Task FindAsync(string text)
     {
-#if ANDROID
-        if (string.IsNullOrEmpty(text))
+        _findCancel?.Cancel();
+        var cancel = _findCancel = new CancellationTokenSource();
+        _hits = [];
+        _hit = _found = 0;
+        FindCount.Text = "";
+        if (_opened is not { } opened)
+            return;
+        if (string.IsNullOrWhiteSpace(text))
         {
-            Platforms.Android.WebFind.Clear(Web);
-            FindCount.Text = "";
+            await Web.CallAsync("vnFind", "", 0, 0);
             return;
         }
-        Platforms.Android.WebFind.Find(Web, text, (current, total) =>
-            MainThread.BeginInvokeOnMainThread(() => FindCount.Text = total == 0 ? "None" : $"{current} of {total}"));
-#endif
+        var fromSearch = _fromSearch;
+        _fromSearch = false;
+        try
+        {
+            await Task.Delay(250, cancel.Token);
+            if (!opened.Document.IsPaged && !opened.Document.IsSheet)
+            {
+                _found = int.TryParse(await Web.CallAsync("vnFind", text, 0, 0), out var n) ? n : 0;
+                ShowFound(done: true);
+                TryWord();
+                return;
+            }
+            var here = Math.Max(1, _page);
+            var hits = _hits;
+            var started = false;
+            await Task.Run(async () =>
+            {
+                var shown = Environment.TickCount64;
+                foreach (var hit in opened.Document.Find(text, cancel.Token))
+                {
+                    lock (hits)
+                        hits.Add(hit);
+                    if (!started && hit.Page >= here)
+                    {
+                        started = true;
+                        await MainThread.InvokeOnMainThreadAsync(() => GoToHitAsync(hits.Count - 1));
+                    }
+                    else if (Environment.TickCount64 - shown > 300)
+                    {
+                        shown = Environment.TickCount64;
+                        await MainThread.InvokeOnMainThreadAsync(() => ShowFound(done: false));
+                    }
+                }
+            }, cancel.Token);
+            if (!started && hits.Count > 0)
+                await GoToHitAsync(0);
+            ShowFound(done: true);
+            TryWord();
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // Another letter was typed, or the reader left.
+        }
+
+        // The Library finds files that hold all the words, in any place. When they do not stand together, the longest is shown.
+        void TryWord()
+        {
+            var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (fromSearch && _found == 0 && _hits.Count == 0 && words.Length > 1)
+                FindEntry.Text = words.MaxBy(w => w.Length);
+        }
     }
 
-    private void FindStep(bool forward)
+    private void ShowFound(bool done)
     {
-#if ANDROID
-        Platforms.Android.WebFind.Next(Web, forward);
-#endif
+        var total = Math.Max(_found, _hits.Count);
+        FindCount.Text = total > 0 ? T("{0} of {1}", _hit + 1, total) : done ? T("None") : "";
+        SemanticProperties.SetDescription(FindCount, total > 0 ? T("Match {0} of {1}", _hit + 1, total) : FindCount.Text);
     }
 
-    private async Task ShareAsync()
+    private async Task GoToHitAsync(int index)
     {
-        if (_opened is null)
+        (int Page, int At, int Row) hit;
+        lock (_hits)
+        {
+            if (index >= _hits.Count)
+                return;
+            hit = _hits[index];
+        }
+        _hit = index;
+        ShowFound(done: false);
+        await Web.CallAsync("vnFind", FindEntry.Text ?? "", hit.Page, _opened?.Document.IsSheet == true ? hit.Row : hit.At);
+    }
+
+    private async void FindStep(int by)
+    {
+        var total = Math.Max(_found, _hits.Count);
+        if (total == 0)
             return;
-        await Share.Default.RequestAsync(new ShareFileRequest(_opened.Entry.DisplayName, new ShareFile(_opened.Entry.Uri)));
+        var next = (_hit + by + total) % total;
+        if (_hits.Count > 0)
+        {
+            await GoToHitAsync(next);
+            return;
+        }
+        _hit = next;
+        ShowFound(done: true);
+        await Web.CallAsync("vnFind", FindEntry.Text ?? "", 0, next);
     }
 
-    /// <summary>Back closes an open sheet first, then the linked note, then leaves the page.</summary>
+    /// <summary>Back closes what is open first: a sheet, find, the linked note. Then it leaves the page.</summary>
     protected override bool OnBackButtonPressed()
     {
         if (BottomSheet.Dismiss(this))
             return true;
+        if (FindBar.IsVisible)
+        {
+            SetFinding(false);
+            return true;
+        }
         if (Sheet.IsVisible)
         {
             ShowSheet(false);
             return true;
         }
+#if ANDROID
+        if (_backToApp)
+        {
+            // The chat the file came from is right behind this app. The Library waits for the next visit.
+            Platform.CurrentActivity?.MoveTaskToBack(true);
+            _ = Shell.Current.Navigation.PopToRootAsync(false);
+            return true;
+        }
+#endif
         return base.OnBackButtonPressed();
     }
 }

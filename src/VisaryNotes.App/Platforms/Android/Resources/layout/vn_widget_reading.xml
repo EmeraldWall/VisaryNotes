@@ -4,7 +4,7 @@
     android:id="@+id/vn_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/vn_widget_frost"
+    android:background="@drawable/vn_widget_card"
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingStart="@dimen/vn_sp_4"
@@ -15,7 +15,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Continue reading"
+        android:text="@string/vn_widget_reading"
         android:textColor="@color/vn_widget_soft"
         android:textSize="@dimen/vn_text_caption" />
 
@@ -25,20 +25,20 @@
         android:layout_height="wrap_content"
         android:ellipsize="end"
         android:maxLines="2"
-        android:text="Nothing open yet"
+        android:text="@string/vn_nothing_open"
         android:textColor="@color/vn_widget_ink"
         android:textSize="@dimen/vn_text_title"
-        android:textStyle="bold" />
+        android:fontFamily="sans-serif-medium" />
 
     <ProgressBar
         android:id="@+id/vn_progress"
         style="@android:style/Widget.ProgressBar.Horizontal"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/vn_quote_bar"
+        android:layout_height="@dimen/vn_pill_mark"
         android:layout_marginTop="@dimen/vn_sp_2"
         android:max="100"
         android:progressTint="@color/vn_widget_accent"
-        android:progressBackgroundTint="@color/vn_widget_line" />
+        android:progressBackgroundTint="@color/vn_widget_hair" />
 
     <TextView
         android:id="@+id/vn_percent"

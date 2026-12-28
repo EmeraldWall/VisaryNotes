@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget frost. Widgets cannot blur or read the wallpaper, so the frost is a
-     flat tint at the "any wallpaper" alpha: 0.8 over Daylight glass. Values from tools/design/themes.json. -->
+<!-- Widgets are a card in the Daylight colours of tools/design/themes.json, nearly solid because they lie on any wallpaper. -->
 <resources>
-    <color name="vn_widget_frost">#CCF7F7F4</color>
+    <color name="vn_widget_card">#F2FDFCFA</color>
     <color name="vn_widget_ink">#15181A</color>
     <color name="vn_widget_soft">#474D52</color>
     <color name="vn_widget_line">#7E8780</color>
     <color name="vn_widget_accent">#0A6249</color>
     <color name="vn_widget_on_accent">#FFFFFF</color>
+    <color name="vn_widget_hair">#1F15181A</color>
 </resources>

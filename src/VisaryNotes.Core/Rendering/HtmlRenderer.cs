@@ -12,10 +12,16 @@ public enum ViewMode
     Original
 }
 
+/// <summary>
+/// A highlighted passage and where it is: the words around it and, in a document with pages, the page. The passage
+/// is found again by these, so the right one is marked when the same words appear more than once.
+/// </summary>
+public sealed record HighlightMark(int Id, string Text, string Before = "", string After = "", int Page = 0);
+
 /// <param name="TopInsetPx">Space the app's top bar covers, reserved from the first frame so text never starts under it.</param>
 /// <param name="BottomInsetPx">Space the app's bottom bars cover.</param>
 /// <param name="TaskBoxes">Task boxes can be ticked, which the page reports as a "task" message (a note's view).</param>
-public sealed record ReaderSettings(Theme Theme, double FontSizePx = 17, string ReadingFont = "Literata", bool AllowRemoteImages = false,
+public sealed record ReaderSettings(Theme Theme, double FontSizePx = 17, string ReadingFont = "Literata",
     double TopInsetPx = 0, double BottomInsetPx = 0, bool TaskBoxes = false);
 
 /// <summary>
@@ -42,7 +48,7 @@ public static class HtmlRenderer
         ["Liberation Mono"] = ("'JetBrains Mono', monospace", null)
     };
 
-    public static string Render(Document doc, ViewMode mode, ReaderSettings settings, IReadOnlyCollection<string>? highlights = null)
+    public static string Render(Document doc, ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null)
     {
         var body = new StringBuilder();
         var notes = new SortedSet<string>(doc.Warnings);
@@ -63,10 +69,6 @@ public static class HtmlRenderer
             foreach (var block in doc.Blocks)
                 RenderBlock(block, body, mode, notes, 0);
         }
-        else if (doc.Format == DocumentFormat.Pdf)
-        {
-            RenderFixedPages(doc, body);
-        }
         else
         {
             RenderPages(doc, body, notes);
@@ -77,20 +79,28 @@ public static class HtmlRenderer
 
     /// <summary>Wraps already rendered HTML (for example Markdown from Markdig) in the themed reader page.</summary>
     public static string Page(string bodyHtml, ViewMode mode, ReaderSettings settings, PageSetup? page = null,
-        IReadOnlyCollection<string>? highlights = null, IEnumerable<string>? notes = null)
+        IReadOnlyCollection<HighlightMark>? highlights = null, IEnumerable<string>? notes = null, string? paged = null)
     {
         var t = settings.Theme;
         var css = new StringBuilder();
         css.Append(":root{");
         foreach (var (k, v) in t.Colors)
             css.Append("--").Append(k).Append(':').Append(v).Append(';');
+        // Thin lines: ink at a low strength.
+        var hair = Contrast.Parse(t.Ink).Select(v => Num(Math.Round(v * 255)));
+        css.Append("--hair:rgba(").AppendJoin(',', hair).Append(',').Append(Num(t.HairAlpha)).Append(");");
+        css.Append("--scheme:").Append(t.IsDark ? "dark" : "light").Append(';');
         css.Append("--read-size:").Append(Num(settings.FontSizePx)).Append("px;");
         css.Append("--read-font:'").Append(settings.ReadingFont).Append("',Georgia,serif;");
         css.Append("--vn-top:").Append(Num(settings.TopInsetPx)).Append("px;--vn-bottom:").Append(Num(settings.BottomInsetPx)).Append("px}");
         css.Append(BaseCss);
+        // The highlight layer does not see the page's colour variables in every WebView, so its colours are written out.
+        css.Append("::highlight(vn-hl){background-color:").Append(t.Highlight).Append(";text-decoration:underline 2px ").Append(t.Accent).Append('}');
+        css.Append("::highlight(vn-find){background-color:").Append(t.Highlight).Append('}');
+        css.Append("::highlight(vn-find-now){background-color:").Append(t.Accent).Append(";color:").Append(t.OnAccent).Append('}');
 
         var sb = new StringBuilder();
-        sb.Append("<!doctype html><html><head><meta charset=\"utf-8\">");
+        sb.Append("<!doctype html><html").Append(bodyHtml.StartsWith("<div class=\"desk\"", StringComparison.Ordinal) ? " class=\"on-desk\"" : "").Append("><head><meta charset=\"utf-8\">");
         // Pinch zoom is allowed in both views (the WebView turns it on in WebFiles), never below 100 percent.
         sb.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=5, user-scalable=yes\">");
         sb.Append("<style>").Append(css).Append("</style></head><body class=\"").Append(mode == ViewMode.Reading ? "mode-reading" : "mode-original").Append("\">");
@@ -98,32 +108,83 @@ public static class HtmlRenderer
         var noteList = notes?.ToList() ?? [];
         if (noteList.Count > 0)
         {
-            sb.Append("<p class=\"notice\">");
+            sb.Append("<p class=\"notice no-index\">");
             sb.Append(Esc(string.Join(". ", noteList)));
             sb.Append("</p>");
         }
-        sb.Append("<script>window.vnHighlights=").Append(JsonArray(highlights ?? [])).Append(";window.vnTaskBoxes=").Append(settings.TaskBoxes ? "true" : "false")
-          .Append(";").Append(BridgeJs).Append("</script>");
+        sb.Append("<script>window.vnConfig=").Append(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["highlights"] = Marks(highlights ?? []),
+            ["taskBoxes"] = settings.TaskBoxes,
+            ["paged"] = paged
+        })).Append(';').Append(BridgeJs).Append("</script>");
         sb.Append("</body></html>");
         return sb.ToString();
     }
 
     /// <summary>
-    /// PDF pages are drawn by the app (Android PdfRenderer) and handed to the page one image at a time
-    /// through window.vnPdfPage, so a long PDF shows its first pages at once.
+    /// The frame of a PDF: every page at its size, empty. The page asks for what it needs as the reader moves
+    /// (reader.js, "pages") and the app answers with the drawn page and its words, or its reflowed text.
     /// </summary>
-    private static void RenderFixedPages(Document doc, StringBuilder body)
+    public static string RenderPdf(PdfSession pdf, ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null)
     {
-        var first = doc.FixedPages.FirstOrDefault() ?? PageSetup.A4;
-        body.Append("<div class=\"desk\" data-page-width-mm=\"").Append(Num(first.WidthMm)).Append("\">");
-        for (var i = 0; i < doc.FixedPages.Count; i++)
+        var body = new StringBuilder();
+        if (mode == ViewMode.Reading)
         {
-            var p = doc.FixedPages[i];
-            body.Append(string.Create(CultureInfo.InvariantCulture,
-                $"<section class=\"page pdf-page\" data-pdf-page=\"{i + 1}\" style=\"width:{p.WidthMm:0.##}mm;height:{p.HeightMm:0.##}mm\">"));
-            body.Append(string.Create(CultureInfo.InvariantCulture, $"<span class=\"pdf-wait\">Page {i + 1}</span><img alt=\"Page {i + 1}\"></section>"));
+            body.Append("<main class=\"reading\">");
+            for (var i = 1; i <= pdf.Pages.Count; i++)
+                body.Append(CultureInfo.InvariantCulture, $"<section class=\"flow-page\" data-page=\"{i}\"><div class=\"flow-mark no-index\" aria-hidden=\"true\">{i}</div><div class=\"flow-body\"></div></section>");
+            body.Append("</main>");
         }
-        body.Append("</div>");
+        else
+        {
+            body.Append("<div class=\"desk\" data-page-width-mm=\"").Append(Num(pdf.Pages.Count == 0 ? PageSetup.A4.WidthMm : pdf.Pages.Max(p => p.WidthMm))).Append("\">");
+            for (var i = 1; i <= pdf.Pages.Count; i++)
+            {
+                var p = pdf.Pages[i - 1];
+                body.Append(CultureInfo.InvariantCulture,
+                    $"<section class=\"page pdf-page\" data-page=\"{i}\" data-w=\"{p.WidthMm:0.##}\" data-h=\"{p.HeightMm:0.##}\" style=\"width:{p.WidthMm:0.##}mm;height:{p.HeightMm:0.##}mm\">");
+                body.Append(CultureInfo.InvariantCulture, $"<img alt=\"\"><span class=\"pdf-wait no-index\">{i}</span><div class=\"pdf-text\"></div></section>");
+            }
+            body.Append("</div>");
+        }
+        return Page(body.ToString(), mode, settings, null, highlights, null, mode == ViewMode.Reading ? "flow" : "original");
+    }
+
+    /// <summary>The frame of a presentation, filled in slide by slide like a PDF.</summary>
+    public static string RenderSlides(Document doc, ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null)
+    {
+        var body = new StringBuilder();
+        var reading = mode == ViewMode.Reading;
+        body.Append(reading ? "<main class=\"reading\">" : $"<div class=\"desk\" data-page-width-mm=\"{Num(doc.Page.WidthMm)}\">");
+        foreach (var s in doc.Slides)
+            if (reading)
+                body.Append(CultureInfo.InvariantCulture, $"<section class=\"flow-page\" data-page=\"{s.Number}\"><div class=\"flow-mark no-index\" aria-hidden=\"true\">{s.Number}</div><div class=\"flow-body\"></div></section>");
+            else
+                body.Append(CultureInfo.InvariantCulture, $"<section class=\"page slide\" data-page=\"{s.Number}\" style=\"width:{doc.Page.WidthMm:0.##}mm;height:{doc.Page.HeightMm:0.##}mm\"><div class=\"flow-body\"></div></section>");
+        body.Append(reading ? "</main>" : "</div>");
+        return Page(body.ToString(), mode, settings, null, highlights, doc.Warnings, reading ? "flow" : "original");
+    }
+
+    /// <summary>The frame of a workbook, filled in with rows as the reader moves.</summary>
+    public static string RenderSheets(Document doc, ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null) =>
+        Page(SheetRenderer.Frame(doc, mode), mode, settings, null, highlights, doc.Warnings, "sheet");
+
+    /// <summary>The reflowed text of some blocks alone, to fill one page of <see cref="RenderPdf"/>.</summary>
+    public static string Fragment(IEnumerable<Block> blocks)
+    {
+        var sb = new StringBuilder();
+        var notes = new SortedSet<string>();
+        foreach (var b in blocks)
+            RenderBlock(b, sb, ViewMode.Reading, notes, 0);
+        return sb.ToString();
+    }
+
+    /// <summary>The words of a page as reader.js takes them: text, box in fractions of the page, end of line.</summary>
+    public static string WordsJson(IEnumerable<PdfWord> words)
+    {
+        static double R(double v) => double.IsFinite(v) ? Math.Round(v, 5) : 0;
+        return System.Text.Json.JsonSerializer.Serialize(words.Select(w => new object[] { w.Text, R(w.X), R(w.Y), R(w.Width), R(w.Height), w.EndsLine ? 1 : 0 }));
     }
 
     private static void RenderPages(Document doc, StringBuilder body, SortedSet<string> notes)
@@ -332,145 +393,21 @@ public static class HtmlRenderer
 
     private static string Num(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
-    private static string JsonArray(IEnumerable<string> items) =>
-        System.Text.Json.JsonSerializer.Serialize(items.ToArray());
+    private static IEnumerable<object> Marks(IEnumerable<HighlightMark> marks) =>
+        marks.Select(m => new { i = m.Id, t = m.Text, b = m.Before, a = m.After, p = m.Page });
 
-    private const string BaseCss = """
-        @font-face{font-family:'Literata';src:url('Literata-Regular.ttf')}
-        @font-face{font-family:'Literata';font-weight:600;src:url('Literata-SemiBold.ttf')}
-        @font-face{font-family:'Tinos';src:url('Tinos-Regular.ttf')}
-        @font-face{font-family:'Tinos';font-weight:700;src:url('Tinos-Bold.ttf')}
-        @font-face{font-family:'JetBrains Mono';src:url('JetBrainsMono-Regular.ttf')}
-        @font-face{font-family:'Figtree';font-weight:500;src:url('Figtree-Medium.ttf')}
-        @font-face{font-family:'Figtree';font-weight:600;src:url('Figtree-SemiBold.ttf')}
-        @font-face{font-family:'Figtree';font-weight:700;src:url('Figtree-Bold.ttf')}
-        *{box-sizing:border-box}
-        html{-webkit-text-size-adjust:100%;background:var(--paper)}
-        body{margin:0;padding:var(--vn-top) 0 calc(var(--vn-bottom) + 24px);background:var(--paper);color:var(--ink);font-family:'Figtree',sans-serif;-webkit-tap-highlight-color:transparent}
-        .mode-reading{overflow-x:hidden}
-        a{color:var(--accentText)}
-        mark.hl{background:var(--hl);color:inherit;box-shadow:inset 0 -2px 0 var(--accent)}
-        ::selection{background:var(--sel)}
-        .reading{max-width:70ch;margin:0 auto;padding:24px 24px 0;overflow-wrap:anywhere;font-family:var(--read-font);font-size:var(--read-size);line-height:1.65}
-        .reading p,.reading li{margin:0 0 16px}
-        .reading h1,.reading h2,.reading h3,.reading h4{font-weight:600;line-height:1.25;margin:24px 0 8px}
-        .reading h1{font-size:1.55em}.reading h2{font-size:1.3em}.reading h3{font-size:1.15em}
-        .reading img{max-width:100%;height:auto}
-        .reading figure{margin:0 0 16px}
-        .reading blockquote{margin:0 0 16px;padding:0 0 0 12px;border-left:4px solid var(--accent)}
-        .reading pre,.reading code{font-family:'JetBrains Mono',monospace;font-size:.88em}
-        .reading pre{overflow-x:auto;overflow-wrap:normal;padding:12px;background:rgba(127,127,127,.12);border-radius:2px}
-        .reading .table-wrap{overflow-x:auto;margin:0 0 16px}
-        .reading table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;font-family:'Figtree',sans-serif;font-size:.9em}
-        .reading td,.reading th{border:1px solid var(--line);padding:8px;min-width:3em;overflow-wrap:break-word;text-align:left;vertical-align:top}
-        .reading td p,.reading th p,.reading dd p,.reading dt p{margin:0}
-        .reading dl.pairs{margin:0 0 16px;font-family:'Figtree',sans-serif;font-size:.9em;border-top:1px solid var(--line)}
-        .reading dl.pairs div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
-        .reading dl.pairs dt{color:var(--soft)}
-        .reading dl.pairs dd{margin:0;font-weight:600;text-align:right}
-        .reading .plain{white-space:normal}
-        .reading hr{border:0;border-top:1px solid var(--line);margin:16px 0}
-        .doc-title{margin-top:0}
-        html:has(.desk),.mode-original:has(.desk){background:var(--desk)}
-        .desk{padding:12px 8px 0;display:flex;flex-direction:column;align-items:center;gap:12px;transform-origin:top center}
-        .page{background:#fff;color:#1a1a1a;font-family:'Tinos','Times New Roman',serif;font-size:11pt;line-height:1.35;border:1px solid var(--line);position:relative;display:flex;flex-direction:column}
-        .page-body{flex:1}
-        .page p{margin:0 0 6pt}
-        .page p.empty{margin:0}
-        .page h1,.page h2,.page h3,.page h4{margin:0 0 6pt;line-height:1.2}
-        .page table{border-collapse:collapse;width:100%}
-        .page td,.page th{border:.5pt solid #666;padding:2pt 4pt;vertical-align:top}
-        .page img{max-width:100%}
-        .page a{color:#1a4db3}
-        .pdf-page{padding:0;overflow:hidden}
-        .pdf-page img{display:block;width:100%;height:100%}
-        .pdf-page img:not([src]){display:none}
-        .pdf-wait{display:block;padding:24pt;font:500 14pt 'Figtree',sans-serif;color:#666}
-        .pdf-page img[src]~.pdf-wait,.pdf-page:has(img[src]) .pdf-wait{display:none}
-        .page-header,.page-footer{font-size:8pt;color:#444}
-        .page-header{border-bottom:.5pt solid #888;margin-bottom:8pt;padding-bottom:3pt}
-        .page-footer{text-align:center;margin-top:8pt}
-        .original-text .rule-line{display:block;white-space:pre;overflow:hidden}
-        .original-text{margin:0;font-family:'JetBrains Mono',monospace;font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;padding:16px 16px 0;color:var(--ink)}
-        .notice{font-family:'Figtree',sans-serif;font-size:13px;font-weight:500;text-align:center;color:var(--ink);margin:16px 16px 0}
-        """;
+    /// <summary>The highlights as the page's script takes them, for window.vnSetHighlights.</summary>
+    public static string MarksJson(IEnumerable<HighlightMark> marks) => System.Text.Json.JsonSerializer.Serialize(Marks(marks));
 
-    private const string BridgeJs = """
-        (function(){
-          function send(kind, params){
-            var q = Object.keys(params||{}).map(function(k){return k+'='+encodeURIComponent(params[k]);}).join('&');
-            window.location.href = 'visary://' + kind + (q ? '?' + q : '');
-          }
-          // Selection actions (Quote to note, Highlight) live in the system's selection toolbar, added by the app.
-          // In a note's view each task box can be ticked; the app finds the task by its position.
-          if (window.vnTaskBoxes){
-            var boxes = document.querySelectorAll('li.task-list-item > input[type=checkbox]');
-            Array.prototype.forEach.call(boxes, function(box, i){
-              box.disabled = false;
-              box.addEventListener('click', function(e){ e.stopPropagation(); send('task', {i: i}); });
-            });
-          }
-          document.addEventListener('click', function(e){
-            if (e.target.closest('a,input')) return;
-            if (window.getSelection().toString()) return;
-            send('tap');
-          });
-          function markOne(h){
-            if (!h) return;
-            var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-            var n;
-            while ((n = w.nextNode())){
-              if (n.parentNode.closest && n.parentNode.closest('script,style,mark')) continue;
-              var i = n.nodeValue.indexOf(h);
-              if (i < 0) continue;
-              var range = document.createRange(); range.setStart(n, i); range.setEnd(n, i + h.length);
-              var m = document.createElement('mark'); m.className = 'hl'; range.surroundContents(m); break;
-            }
-          }
-          function markAll(){ (window.vnHighlights||[]).forEach(markOne); }
-          window.vnAddHighlight = function(h){ (window.vnHighlights = window.vnHighlights || []).push(h); markOne(h); };
-          // Scales the pages to the screen width. The WebView can report a width of 0 before its first
-          // layout, so fitting waits for a real width. Page width comes from the document, not the DOM.
-          function fit(){
-            var desk = document.querySelector('.desk'); if (!desk) return;
-            var w = document.documentElement.clientWidth || window.innerWidth;
-            if (!w) { setTimeout(fit, 100); return; }
-            var pagePx = parseFloat(desk.getAttribute('data-page-width-mm')) * 96 / 25.4;
-            if (!pagePx) return;
-            desk.style.zoom = Math.min(1, (w - 16) / pagePx);
-          }
-          window.vnPdfPage = function(n, src){
-            var img = document.querySelector('[data-pdf-page="' + n + '"] img');
-            if (img) img.src = src;
-          };
-          // The app reports, in dp, how much of the page its bars cover, so text at rest sits clear of them.
-          // The values are scaled by the ratio of CSS pixels to dp in case the WebView ever zooms the page.
-          window.vnChrome = function(top, bottom, widthDp){
-            var k = widthDp > 0 ? document.documentElement.clientWidth / widthDp : 1;
-            if (!(k > 0.3 && k < 3)) k = 1;
-            var r = document.documentElement.style;
-            r.setProperty('--vn-top', (top * k) + 'px');
-            r.setProperty('--vn-bottom', (bottom * k) + 'px');
-            fit();
-          };
-          // Contents: the headings of the document, and a jump that lands just below the top bar.
-          function heads(){ return Array.prototype.slice.call(document.querySelectorAll('main h1,main h2,main h3,.page h1,.page h2,.page h3,body > h1,body > h2,body > h3')); }
-          window.vnHeadings = function(){ return JSON.stringify(heads().map(function(h){ return [+h.tagName[1], h.textContent.trim().slice(0, 120)]; })); };
-          window.vnGoHeading = function(i){
-            var h = heads()[i]; if (!h) return;
-            var top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vn-top')) || 0;
-            window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - top - 8);
-          };
-          window.vnScrollTo = function(f){ window.scrollTo(0, f * (document.body.scrollHeight - window.innerHeight)); };
-          var p; window.addEventListener('scroll', function(){ clearTimeout(p); p = setTimeout(function(){
-            var max = document.body.scrollHeight - window.innerHeight;
-            send('progress', {f: max > 0 ? (window.scrollY / max).toFixed(3) : '1'});
-          }, 600); });
-          window.addEventListener('resize', fit);
-          window.addEventListener('load', fit);
-          markAll(); fit();
-          // Tell the app the page is ready, independent of the WebView's own load events.
-          window.addEventListener('load', function(){ setTimeout(function(){ send('ready'); }, 0); });
-        })();
-        """;
+    // The page's styles and script are plain files (Rendering/Assets), so they can be read and tested as such.
+    private static readonly string BaseCss = Asset("reader.css");
+    private static readonly string BridgeJs = Asset("reader.js");
+
+    private static string Asset(string name)
+    {
+        using var stream = typeof(HtmlRenderer).Assembly.GetManifestResourceStream("VisaryNotes." + name)
+            ?? throw new InvalidOperationException($"{name} is missing from the assembly.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
 }

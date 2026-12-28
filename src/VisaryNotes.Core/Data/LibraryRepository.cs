@@ -2,14 +2,20 @@ using System.Text;
 using SQLite;
 using VisaryNotes.Core.Documents;
 using VisaryNotes.Core.Rendering;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Data;
 
 /// <summary>All Library storage: notes, opened documents, highlights and the links between them.</summary>
 public sealed class LibraryRepository
 {
-    public const string DocumentLinkScheme = "visary-doc://";
     private static readonly TimeSpan TrashRetention = TimeSpan.FromDays(30);
+    /// <summary>Text kept for search from one document. More than this is a book, found by its first part.</summary>
+    public const int MaxIndexedChars = 2_000_000;
+    private readonly SemaphoreSlim _opening = new(1);
+    // Marks (category M) are part of a word in Hindi and many other scripts. The default tokenizer splits at them.
+    private const string Tokenizer = "tokenize=\"unicode61 categories 'L* N* Co M*'\"";
+    private const int SchemaVersion = 2;
 
     private readonly SQLiteAsyncConnection _db;
     private bool _ready;
@@ -23,8 +29,34 @@ public sealed class LibraryRepository
     {
         if (_ready)
             return;
+        // The Library, a reminder and a file from another app can all ask at once when the app starts.
+        await _opening.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!_ready)
+                await PrepareAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _opening.Release();
+        }
+    }
+
+    private async Task PrepareAsync()
+    {
         await _db.CreateTablesAsync<Note, DocumentEntry, Highlight, NoteLink>().ConfigureAwait(false);
-        await _db.ExecuteAsync("CREATE VIRTUAL TABLE IF NOT EXISTS note_search USING fts5(title, body)").ConfigureAwait(false);
+        if (await _db.ExecuteScalarAsync<int>("PRAGMA user_version").ConfigureAwait(false) < SchemaVersion)
+        {
+            // The note index is only a copy, so a change to it is made by building it again.
+            await _db.ExecuteAsync("DROP TABLE IF EXISTS note_search").ConfigureAwait(false);
+            await _db.ExecuteAsync($"CREATE VIRTUAL TABLE note_search USING fts5(title, body, {Tokenizer})").ConfigureAwait(false);
+            await _db.ExecuteAsync("INSERT INTO note_search(rowid, title, body) SELECT Id, Title, Body FROM notes WHERE DeletedAt IS NULL").ConfigureAwait(false);
+            await _db.ExecuteAsync($"CREATE VIRTUAL TABLE IF NOT EXISTS doc_search USING fts5(title, body, {Tokenizer})").ConfigureAwait(false);
+            // Columns added to an existing table start out empty, which no comparison matches.
+            await _db.ExecuteAsync("UPDATE documents SET Indexed = 0, Named = 0 WHERE Indexed IS NULL").ConfigureAwait(false);
+            await _db.ExecuteAsync("UPDATE highlights SET Page = 0 WHERE Page IS NULL").ConfigureAwait(false);
+            await _db.ExecuteAsync($"PRAGMA user_version = {SchemaVersion}").ConfigureAwait(false);
+        }
         await _db.ExecuteAsync("DELETE FROM notes WHERE DeletedAt IS NOT NULL AND DeletedAt < ?", DateTime.UtcNow - TrashRetention).ConfigureAwait(false);
         _ready = true;
     }
@@ -91,6 +123,7 @@ public sealed class LibraryRepository
         foreach (var d in stale)
         {
             d.InLibrary = false;
+            d.RemovedAt = DateTime.UtcNow;
             await _db.UpdateAsync(d).ConfigureAwait(false);
         }
         return stale.Select(d => d.Id).ToList();
@@ -99,7 +132,7 @@ public sealed class LibraryRepository
     private static string TrashLeft(DateTime deletedUtc)
     {
         var days = Math.Max(0, (int)Math.Ceiling((deletedUtc + TrashRetention - DateTime.UtcNow).TotalDays));
-        return days == 1 ? "1 day left" : $"{days} days left";
+        return N(days, "1 day left", "{0} days left");
     }
 
     public async Task RestoreAsync(int noteId)
@@ -135,23 +168,41 @@ public sealed class LibraryRepository
 
     // Documents
 
-    public async Task<DocumentEntry> RecordOpenAsync(string uri, string displayName, DocumentKind kind, bool addToLibrary)
+    /// <summary>Records that a file was opened. A file opened before keeps the name the user gave it.</summary>
+    public async Task<DocumentEntry> RecordOpenAsync(string uri, string displayName, DocumentKind kind, bool addToLibrary, string? source = null)
     {
         await InitAsync().ConfigureAwait(false);
         var entry = await _db.Table<DocumentEntry>().Where(d => d.Uri == uri).FirstOrDefaultAsync().ConfigureAwait(false);
         if (entry is null)
         {
-            entry = new DocumentEntry { Uri = uri, DisplayName = displayName, Kind = kind, InLibrary = addToLibrary };
+            entry = new DocumentEntry
+            {
+                Uri = uri,
+                DisplayName = displayName,
+                Kind = kind,
+                InLibrary = addToLibrary,
+                Source = source,
+                ViewMode = (int)LoadedDocument.FirstView(kind)
+            };
             await _db.InsertAsync(entry).ConfigureAwait(false);
         }
         else
         {
             entry.LastOpenedAt = DateTime.UtcNow;
-            entry.DisplayName = displayName;
             entry.InLibrary |= addToLibrary;
+            if (entry.InLibrary)
+                entry.RemovedAt = null;
+            entry.Source ??= source;
             await _db.UpdateAsync(entry).ConfigureAwait(false);
         }
         return entry;
+    }
+
+    /// <summary>The document whose stored file has this fingerprint, however it was named when it arrived.</summary>
+    public async Task<DocumentEntry?> DocumentByHashAsync(string hash)
+    {
+        await InitAsync().ConfigureAwait(false);
+        return (await _db.QueryAsync<DocumentEntry>("SELECT * FROM documents WHERE instr(Uri, ?) > 0 ORDER BY InLibrary DESC, LastOpenedAt DESC LIMIT 1", $"/{hash}-").ConfigureAwait(false)).FirstOrDefault();
     }
 
     public async Task<DocumentEntry?> GetDocumentAsync(int id)
@@ -166,25 +217,67 @@ public sealed class LibraryRepository
         if (d is null || d.InLibrary)
             return;
         d.InLibrary = true;
+        d.RemovedAt = null;
         await _db.UpdateAsync(d).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Puts a document's text in the search index and, when the file came with a name that says nothing, such as
+    /// "DOC-20261226-WA0003.pdf", names it after its own title. Returns the name it now has.
+    /// </summary>
+    public async Task<string> IndexDocumentAsync(int documentId, string title, string text)
+    {
+        await InitAsync().ConfigureAwait(false);
+        var d = await _db.FindAsync<DocumentEntry>(documentId).ConfigureAwait(false);
+        if (d is null)
+            return "";
+        if (!d.Named && FileNames.Suggest(d.DisplayName, title, text) is { } better)
+            d.DisplayName = better;
+        if (text.Length > MaxIndexedChars)
+            text = text[..MaxIndexedChars];
+        await _db.ExecuteAsync("DELETE FROM doc_search WHERE rowid = ?", d.Id).ConfigureAwait(false);
+        await _db.ExecuteAsync("INSERT INTO doc_search(rowid, title, body) VALUES (?, ?, ?)", d.Id, d.DisplayName, text).ConfigureAwait(false);
+        await _db.ExecuteAsync("UPDATE documents SET Indexed = 1, DisplayName = ? WHERE Id = ? AND NOT Named", d.DisplayName, d.Id).ConfigureAwait(false);
+        await _db.ExecuteAsync("UPDATE documents SET Indexed = 1 WHERE Id = ?", d.Id).ConfigureAwait(false);
+        return d.DisplayName;
+    }
+
+    /// <summary>Library documents whose text is not searchable yet, newest first.</summary>
+    public async Task<IReadOnlyList<DocumentEntry>> DocumentsToIndexAsync()
+    {
+        await InitAsync().ConfigureAwait(false);
+        return await _db.Table<DocumentEntry>().Where(d => d.InLibrary && !d.Indexed).OrderByDescending(d => d.LastOpenedAt).ToListAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Documents that left the Library before a moment. Their files can be deleted to free space.</summary>
+    public async Task<IReadOnlyList<DocumentEntry>> DocumentsRemovedBeforeAsync(DateTime before)
+    {
+        await InitAsync().ConfigureAwait(false);
+        var gone = await _db.Table<DocumentEntry>().Where(d => !d.InLibrary).ToListAsync().ConfigureAwait(false);
+        return gone.Where(d => d.RemovedAt is { } at && at < before).ToList();
+    }
+
+    /// <summary>Deletes the text kept for search once a document's file is gone. Opening the file again makes it searchable again.</summary>
+    public async Task ForgetTextAsync(int documentId)
+    {
+        await InitAsync().ConfigureAwait(false);
+        await _db.ExecuteAsync("DELETE FROM doc_search WHERE rowid = ?", documentId).ConfigureAwait(false);
+        await _db.ExecuteAsync("UPDATE documents SET Indexed = 0 WHERE Id = ?", documentId).ConfigureAwait(false);
     }
 
     public async Task SetProgressAsync(int documentId, double progress, int viewMode)
     {
-        var d = await _db.FindAsync<DocumentEntry>(documentId).ConfigureAwait(false);
-        if (d is null)
-            return;
-        d.Progress = Math.Clamp(progress, 0, 1);
-        d.ViewMode = viewMode;
-        await _db.UpdateAsync(d).ConfigureAwait(false);
+        await InitAsync().ConfigureAwait(false);
+        // Only these two columns: the file may be getting its name from the background at the same moment.
+        await _db.ExecuteAsync("UPDATE documents SET Progress = ?, ViewMode = ? WHERE Id = ?", Math.Clamp(progress, 0, 1), viewMode, documentId).ConfigureAwait(false);
     }
 
-    /// <summary>The most recently opened Library document that is not finished.</summary>
+    /// <summary>The most recently opened Library document that was started and is not finished.</summary>
     public async Task<DocumentEntry?> GetContinueReadingAsync()
     {
         await InitAsync().ConfigureAwait(false);
         return await _db.Table<DocumentEntry>()
-            .Where(d => d.InLibrary && d.Progress < 0.98)
+            .Where(d => d.InLibrary && d.Progress > 0 && d.Progress < 0.98)
             .OrderByDescending(d => d.LastOpenedAt)
             .FirstOrDefaultAsync().ConfigureAwait(false);
     }
@@ -200,33 +293,44 @@ public sealed class LibraryRepository
         if (d is null || !d.InLibrary)
             return;
         d.InLibrary = false;
+        d.RemovedAt = DateTime.UtcNow;
         await _db.UpdateAsync(d).ConfigureAwait(false);
-    }
-
-    /// <summary>Deletes a document record with its highlights and links. Not offered in the UI.</summary>
-    public async Task RemoveDocumentAsync(int documentId)
-    {
-        await _db.DeleteAsync<DocumentEntry>(documentId).ConfigureAwait(false);
-        await _db.ExecuteAsync("DELETE FROM highlights WHERE DocumentId = ?", documentId).ConfigureAwait(false);
-        await _db.ExecuteAsync("DELETE FROM note_links WHERE DocumentId = ?", documentId).ConfigureAwait(false);
     }
 
     // Highlights and the read, extract, write loop
 
-    public async Task<IReadOnlyList<string>> GetHighlightsAsync(int documentId)
+    public async Task<IReadOnlyList<HighlightMark>> GetHighlightsAsync(int documentId)
     {
         await InitAsync().ConfigureAwait(false);
         var list = await _db.Table<Highlight>().Where(h => h.DocumentId == documentId).ToListAsync().ConfigureAwait(false);
-        return list.Select(h => h.Text).ToList();
+        return list.Select(h => new HighlightMark(h.Id, h.Text, h.Before ?? "", h.After ?? "", h.Page)).ToList();
     }
 
-    public async Task AddHighlightAsync(int documentId, string text)
+    /// <summary>Marks a passage and returns its number, 0 when the passage is empty.</summary>
+    public async Task<int> AddHighlightAsync(int documentId, Passage passage)
     {
-        var clean = Normalise(text);
+        await InitAsync().ConfigureAwait(false);
+        var clean = Normalise(passage.Text);
         if (clean.Length == 0)
-            return;
-        await _db.InsertAsync(new Highlight { DocumentId = documentId, Text = clean }).ConfigureAwait(false);
+            return 0;
+        var highlight = new Highlight { DocumentId = documentId, Text = clean, Before = passage.Before, After = passage.After, Page = passage.Page };
+        await _db.InsertAsync(highlight).ConfigureAwait(false);
+        return highlight.Id;
     }
+
+    /// <summary>Takes a highlight off. A quote made from it stays in its note. Returns it, for Undo.</summary>
+    public async Task<Highlight?> RemoveHighlightAsync(int highlightId)
+    {
+        await InitAsync().ConfigureAwait(false);
+        var highlight = await _db.FindAsync<Highlight>(highlightId).ConfigureAwait(false);
+        if (highlight is not null)
+            await _db.DeleteAsync(highlight).ConfigureAwait(false);
+        return highlight;
+    }
+
+    /// <summary>Puts a removed highlight back under its old number, so links to it work again.</summary>
+    public async Task RestoreHighlightAsync(Highlight highlight) =>
+        await _db.InsertOrReplaceAsync(highlight).ConfigureAwait(false);
 
     public async Task<Note?> GetLinkedNoteAsync(int documentId)
     {
@@ -239,21 +343,22 @@ public sealed class LibraryRepository
     }
 
     /// <summary>
-    /// Quotes a passage into the document's primary linked note, creating the note on first use.
-    /// The quote is a Markdown blockquote followed by a source line that links back to the document.
+    /// Quotes a passage into the document's primary linked note, creating the note on first use. The quote is a
+    /// Markdown blockquote followed by a source line that links back to the passage.
     /// </summary>
-    public async Task<Note> QuoteToNoteAsync(int documentId, string documentName, string text)
+    public async Task<Note> QuoteToNoteAsync(int documentId, string documentName, Passage passage)
     {
-        var clean = Normalise(text);
+        var clean = Normalise(passage.Text);
+        var highlight = await AddHighlightAsync(documentId, passage).ConfigureAwait(false);
         var note = await GetOrCreateLinkedNoteAsync(documentId, documentName).ConfigureAwait(false);
 
         var sb = new StringBuilder(note.Body.TrimEnd('\n'));
         sb.Append("\n\n");
         foreach (var line in clean.Split('\n'))
             sb.Append("> ").Append(line).Append('\n');
-        sb.Append("\n[").Append(documentName).Append("](").Append(DocumentLinkScheme).Append(documentId).Append(")\n");
+        var label = documentName.Replace("[", "(").Replace("]", ")") + (passage.Page > 0 ? $", p. {passage.Page}" : "");
+        sb.Append("\n[").Append(label).Append("](").Append(DocumentLink.To(documentId, highlight)).Append(")\n");
         note.Body = sb.ToString();
-        await AddHighlightAsync(documentId, clean).ConfigureAwait(false);
         return await SaveNoteAsync(note).ConfigureAwait(false);
     }
 
@@ -314,27 +419,35 @@ public sealed class LibraryRepository
     public async Task<IReadOnlyList<LibraryItem>> SearchAsync(string query)
     {
         await InitAsync().ConfigureAwait(false);
-        var terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(t => t.Replace("\"", ""))
-            .Where(t => t.Length > 0)
-            .ToList();
+        var terms = FoundWords.Terms(query);
         if (terms.Count == 0)
             return await GetLibraryAsync(LibraryFilter.All).ConfigureAwait(false);
 
         // Each term is quoted so user input can never be parsed as FTS syntax, and prefix matched.
         var match = string.Join(" ", terms.Select(t => $"\"{t}\"*"));
-        var ids = await _db.QueryScalarsAsync<int>("SELECT rowid FROM note_search WHERE note_search MATCH ? ORDER BY rank LIMIT 200", match).ConfigureAwait(false);
+        var inNotes = await _db.QueryAsync<SearchHit>(
+            "SELECT rowid AS Id, snippet(note_search, 1, '', '', '\u2026', 14) AS Words FROM note_search WHERE note_search MATCH ? ORDER BY rank LIMIT 200", match).ConfigureAwait(false);
         var notes = new List<LibraryItem>();
-        foreach (var id in ids)
+        foreach (var hit in inNotes)
         {
-            var n = await _db.FindAsync<Note>(id).ConfigureAwait(false);
+            var n = await _db.FindAsync<Note>(hit.Id).ConfigureAwait(false);
             if (n is { DeletedAt: null })
-                notes.Add(new LibraryItem(LibraryItemKind.Note, n.Id, n.Title, Snippet(n.Body), "MD", n.UpdatedAt, false, n.Pinned));
+                notes.Add(new LibraryItem(LibraryItemKind.Note, n.Id, n.Title, FoundWords.Near(FoundWords.Plain(hit.Words ?? ""), query), "MD", n.UpdatedAt, false, n.Pinned));
         }
+        // Documents match by name or by any word inside them. A name match comes first; a match inside shows its words.
         var docs = await _db.Table<DocumentEntry>().Where(d => d.InLibrary).ToListAsync().ConfigureAwait(false);
-        notes.AddRange(docs
-            .Where(d => terms.All(t => d.DisplayName.Contains(t, StringComparison.OrdinalIgnoreCase)))
-            .Select(d => new LibraryItem(LibraryItemKind.Document, d.Id, d.DisplayName, DocumentLoader.Badge(d.Kind) + " document", DocumentLoader.Badge(d.Kind), d.LastOpenedAt, false, false)));
+        var byName = docs.Where(d => terms.All(t => d.DisplayName.Contains(t, StringComparison.OrdinalIgnoreCase))).ToList();
+        var hits = await _db.QueryAsync<SearchHit>(
+            "SELECT rowid AS Id, snippet(doc_search, 1, '', '', '\u2026', 14) AS Words FROM doc_search WHERE doc_search MATCH ? ORDER BY rank LIMIT 200", match).ConfigureAwait(false);
+        var inside = hits.ToDictionary(h => h.Id, h => h.Words ?? "");
+        var order = hits.Select((h, i) => (h.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        foreach (var d in byName.Concat(docs.Where(d => inside.ContainsKey(d.Id)).OrderBy(d => order[d.Id])).DistinctBy(d => d.Id))
+        {
+            var found = inside.TryGetValue(d.Id, out var words) && terms.Any(t => words.Contains(t, StringComparison.OrdinalIgnoreCase));
+            notes.Add(new LibraryItem(LibraryItemKind.Document, d.Id, d.DisplayName,
+                found ? FoundWords.Near(words!, query) : SizeText(d),
+                DocumentLoader.Badge(d.Kind), d.LastOpenedAt, false, false, Find: found ? query.Trim() : null));
+        }
         return notes;
     }
 
@@ -350,17 +463,27 @@ public sealed class LibraryRepository
 
     // Tasks and reminders
 
-    private async Task<List<Note>> LiveNotesAsync() =>
-        await _db.Table<Note>().Where(n => n.DeletedAt == null && !n.Archived).ToListAsync().ConfigureAwait(false);
+    /// <summary>
+    /// Live notes whose text holds a mark, such as "(@" for a reminder time. The database picks them out, so notes
+    /// without tasks are never loaded: this runs after every save of a note that has a reminder.
+    /// </summary>
+    private async Task<List<Note>> NotesWithAsync(string mark) =>
+        await _db.QueryAsync<Note>("SELECT * FROM notes WHERE DeletedAt IS NULL AND Archived = 0 AND instr(Body, ?) > 0", mark).ConfigureAwait(false);
+
+    private sealed class SearchHit
+    {
+        public int Id { get; set; }
+        public string? Words { get; set; }
+    }
 
     /// <summary>Open tasks: timed ones first, soonest first, then the rest by their note's last change.</summary>
     public async Task<IReadOnlyList<LibraryItem>> GetTasksAsync()
     {
         await InitAsync().ConfigureAwait(false);
         var items = new List<LibraryItem>();
-        foreach (var n in await LiveNotesAsync().ConfigureAwait(false))
+        foreach (var n in await NotesWithAsync("[ ]").ConfigureAwait(false))
             foreach (var t in NoteTasks.Parse(n.Body).Where(t => !t.Done))
-                items.Add(new LibraryItem(LibraryItemKind.Task, n.Id, t.Text.Length > 0 ? t.Text : "Untitled task", n.Title, "",
+                items.Add(new LibraryItem(LibraryItemKind.Task, n.Id, t.Text.Length > 0 ? t.Text : T("Untitled task"), n.Title, "",
                     n.UpdatedAt, false, false, t.Line, NoteTasks.ReminderAt(t), t.Done));
         return items
             .OrderBy(i => i.Due is null)
@@ -369,8 +492,6 @@ public sealed class LibraryRepository
             .ThenBy(i => i.TaskLine)
             .ToList();
     }
-
-    public async Task<int> OpenTaskCountAsync() => (await GetTasksAsync().ConfigureAwait(false)).Count;
 
     public async Task<Note?> ToggleTaskAsync(int noteId, int line)
     {
@@ -399,10 +520,9 @@ public sealed class LibraryRepository
     public async Task<Note> AddTaskAsync(string text, DateTime? due)
     {
         await InitAsync().ConfigureAwait(false);
-        var note = (await LiveNotesAsync().ConfigureAwait(false))
-            .Where(n => n.Title == TasksNoteTitle)
+        var note = await _db.Table<Note>().Where(n => n.DeletedAt == null && !n.Archived && n.Title == TasksNoteTitle)
             .OrderByDescending(n => n.UpdatedAt)
-            .FirstOrDefault() ?? new Note { Body = $"# {TasksNoteTitle}\n" };
+            .FirstOrDefaultAsync().ConfigureAwait(false) ?? new Note { Body = $"# {TasksNoteTitle}\n" };
         var line = "- [ ] " + text.ReplaceLineEndings(" ").Trim() + (due is { } d ? " " + NoteTasks.Mark(d) : "");
         var body = note.Body.TrimEnd('\n');
         // Tasks follow straight after a list, or after one blank line below a heading or text.
@@ -416,7 +536,7 @@ public sealed class LibraryRepository
     {
         await InitAsync().ConfigureAwait(false);
         var list = new List<TaskReminder>();
-        foreach (var n in await LiveNotesAsync().ConfigureAwait(false))
+        foreach (var n in await NotesWithAsync("(@").ConfigureAwait(false))
             foreach (var t in NoteTasks.Parse(n.Body))
                 if (!t.Done && NoteTasks.ReminderAt(t) is { } at && at > after && at <= until)
                     list.Add(new TaskReminder(n.Id, n.Title, t.Line, t.Text, at));
@@ -451,26 +571,103 @@ public sealed class LibraryRepository
         if (ext.Length > 0 && !name.EndsWith(ext, StringComparison.OrdinalIgnoreCase))
             name += ext;
         doc.DisplayName = name;
+        doc.Named = true;
         await _db.UpdateAsync(doc).ConfigureAwait(false);
+        await _db.ExecuteAsync("UPDATE doc_search SET title = ? WHERE rowid = ?", name, doc.Id).ConfigureAwait(false);
+    }
+
+    // Backup and restore (Backup.cs)
+
+    internal async Task<(List<Note>, List<DocumentEntry>, List<Highlight>, List<NoteLink>)> ExportAllAsync()
+    {
+        await InitAsync().ConfigureAwait(false);
+        var highlights = await _db.Table<Highlight>().ToListAsync().ConfigureAwait(false);
+        var links = await _db.Table<NoteLink>().ToListAsync().ConfigureAwait(false);
+        var needed = highlights.Select(h => h.DocumentId).Concat(links.Select(l => l.DocumentId)).ToHashSet();
+        // Documents taken off the Library go along only when a highlight or a note still points to them.
+        var documents = (await _db.Table<DocumentEntry>().ToListAsync().ConfigureAwait(false)).Where(d => d.InLibrary || needed.Contains(d.Id)).ToList();
+        return (await _db.Table<Note>().ToListAsync().ConfigureAwait(false), documents, highlights, links);
+    }
+
+    /// <summary>Adds a document from a backup, or finds the one already here: files are stored under a name made from their contents.</summary>
+    internal async Task<(int Id, bool Added)> RestoreDocumentAsync(DocumentEntry entry)
+    {
+        await InitAsync().ConfigureAwait(false);
+        var here = await _db.Table<DocumentEntry>().Where(d => d.Uri == entry.Uri).FirstOrDefaultAsync().ConfigureAwait(false);
+        if (here is not null)
+        {
+            if (entry.InLibrary && !here.InLibrary)
+            {
+                here.InLibrary = true;
+                here.RemovedAt = null;
+                await _db.UpdateAsync(here).ConfigureAwait(false);
+            }
+            return (here.Id, false);
+        }
+        entry.Id = 0;
+        entry.Indexed = false;
+        await _db.InsertAsync(entry).ConfigureAwait(false);
+        return (entry.Id, true);
+    }
+
+    internal async Task<int> RestoreHighlightCopyAsync(Highlight highlight)
+    {
+        var same = await _db.Table<Highlight>().Where(h => h.DocumentId == highlight.DocumentId && h.Text == highlight.Text && h.Page == highlight.Page).ToListAsync().ConfigureAwait(false);
+        if (same.FirstOrDefault(h => (h.Before ?? "") == (highlight.Before ?? "") && (h.After ?? "") == (highlight.After ?? "")) is { } here)
+            return here.Id;
+        highlight.Id = 0;
+        await _db.InsertAsync(highlight).ConfigureAwait(false);
+        return highlight.Id;
+    }
+
+    /// <summary>Adds a note from a backup with its own dates. A note that is already here word for word is not added again.</summary>
+    internal async Task<(int Id, bool Added)> RestoreNoteAsync(Note note)
+    {
+        var same = await _db.Table<Note>().Where(n => n.Body == note.Body).FirstOrDefaultAsync().ConfigureAwait(false);
+        if (same is not null)
+            return (same.Id, false);
+        note.Title = MarkdownRenderer.TitleOf(note.Body);
+        await _db.InsertAsync(note).ConfigureAwait(false);
+        if (note.DeletedAt is null)
+            await _db.ExecuteAsync("INSERT INTO note_search(rowid, title, body) VALUES (?, ?, ?)", note.Id, note.Title, note.Body).ConfigureAwait(false);
+        return (note.Id, true);
+    }
+
+    internal async Task RestoreLinkAsync(NoteLink link)
+    {
+        var here = await _db.Table<NoteLink>().Where(l => l.DocumentId == link.DocumentId).ToListAsync().ConfigureAwait(false);
+        if (here.Any(l => l.NoteId == link.NoteId))
+            return;
+        link.IsPrimary &= here.All(l => !l.IsPrimary);
+        await _db.InsertAsync(link).ConfigureAwait(false);
     }
 
     private static string Snippet(string body)
     {
         var lines = body.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Skip(1);
         var first = lines.FirstOrDefault() ?? "";
-        first = first.TrimStart('#', '>', '-', '*', ' ').Replace("**", "").Replace("[ ]", "").Replace("[x]", "");
+        first = NoteTasks.WithoutTimes(first).TrimStart('#', '>', '-', '*', ' ').Replace("**", "").Replace("[ ]", "").Replace("[x]", "").Trim();
         return first.Length > 120 ? first[..120] : first;
     }
 
     private static string DocSnippet(DocumentEntry d, int highlights, bool linked)
     {
         var parts = new List<string>();
+        if (!string.IsNullOrEmpty(d.Source))
+            parts.Add(T("From {0}", d.Source));
         if (d.Progress > 0.01)
-            parts.Add($"{Math.Round(d.Progress * 100)}% read");
+            parts.Add(T("{0}% read", Math.Round(d.Progress * 100)));
         if (highlights > 0)
-            parts.Add(highlights == 1 ? "1 highlight" : $"{highlights} highlights");
+            parts.Add(N(highlights, "1 highlight", "{0} highlights"));
         if (linked)
-            parts.Add("linked note");
-        return parts.Count > 0 ? string.Join(", ", parts) : DocumentLoader.Badge(d.Kind) + " document";
+            parts.Add(T("linked note"));
+        return parts.Count > 0 ? string.Join(", ", parts) : SizeText(d);
+    }
+
+    /// <summary>What there is to say about a file nobody has read or marked yet. Its type already shows beside its name.</summary>
+    private static string SizeText(DocumentEntry d)
+    {
+        var file = new FileInfo(d.Uri);
+        return file.Exists ? DocumentLoader.SizeText(file.Length) : "";
     }
 }

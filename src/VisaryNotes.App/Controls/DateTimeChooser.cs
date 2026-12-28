@@ -1,7 +1,8 @@
-using System.Globalization;
 using Microsoft.Maui.Controls.Shapes;
 using VisaryNotes.App.Services;
+using VisaryNotes.Core.Localization;
 using VisaryNotes.Core.Theming;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Controls;
 
@@ -34,58 +35,56 @@ public sealed class DateTimeChooser : VerticalStackLayout
         for (var c = 0; c < 7; c++)
             _days.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
 
-        Look(_month, "FigtreeBold", "FontTitle");
+        Look(_month, "FigtreeSemiBold", "FontTitle");
         _month.HorizontalTextAlignment = TextAlignment.Center;
         var header = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)] };
-        header.Add(IconButton(Icons.Back, "Previous month", () => ShowMonth(-1)), 0, 0);
+        header.Add(IconButton(Icons.Previous, T("Previous month"), () => ShowMonth(-1)), 0, 0);
         header.Add(_month, 1, 0);
-        header.Add(IconButton(Icons.Forward, "Next month", () => ShowMonth(1)), 2, 0);
+        header.Add(IconButton(Icons.Forward, T("Next month"), () => ShowMonth(1)), 2, 0);
         _month.VerticalTextAlignment = TextAlignment.Center;
 
-        Look(_hour, "FigtreeBold", "FontTitle");
-        Look(_minute, "FigtreeBold", "FontTitle");
+        Look(_hour, "FigtreeSemiBold", "FontTitle");
+        Look(_minute, "FigtreeSemiBold", "FontTitle");
         var time = new Grid
         {
             ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Star)],
             ColumnSpacing = ThemeCatalog.Token("space", "sp-2")
         };
-        time.Add(Stepper(_hour, "hour", h => Value = Value.Date + new TimeSpan((Value.Hour + h + 24) % 24, Value.Minute, 0)), 0, 0);
+        time.Add(Stepper(_hour, T("An hour earlier"), T("An hour later"), h => Value = Value.Date + new TimeSpan((Value.Hour + h + 24) % 24, Value.Minute, 0)), 0, 0);
         var colon = new Label { Text = ":", VerticalTextAlignment = TextAlignment.Center };
-        Look(colon, "FigtreeBold", "FontTitle");
+        Look(colon, "FigtreeSemiBold", "FontTitle");
         time.Add(colon, 1, 0);
-        time.Add(Stepper(_minute, "minute", m => Value = Value.Date + new TimeSpan(Value.Hour, (Value.Minute + m * MinuteStep + 60) % 60, 0)), 2, 0);
+        time.Add(Stepper(_minute, T("Minutes earlier"), T("Minutes later"), m => Value = Value.Date + new TimeSpan(Value.Hour, (Value.Minute + m * MinuteStep + 60) % 60, 0)), 2, 0);
 
         foreach (var hour in QuickHours)
         {
-            var label = new Label { Text = $"{hour:00}:00", VerticalTextAlignment = TextAlignment.Center, HorizontalTextAlignment = TextAlignment.Center };
-            Look(label, "FigtreeSemiBold", "FontUi");
+            var label = new Label { Text = LanguageService.Time(DateTime.Today.AddHours(hour)), VerticalTextAlignment = TextAlignment.Center, HorizontalTextAlignment = TextAlignment.Center };
+            Look(label, "Figtree", "FontUi");
             var chip = new Pressable(() =>
             {
                 Value = Value.Date.AddHours(hour);
                 return Task.CompletedTask;
             })
             {
-                HeightRequest = ThemeCatalog.Token("size", "h-control") - 4,
+                Style = (Style)Application.Current!.Resources["StandardButton"],
                 Padding = new Thickness(ThemeCatalog.Token("space", "sp-3"), 0),
-                StrokeThickness = 1,
-                StrokeShape = new RoundRectangle { CornerRadius = ThemeCatalog.Token("radius", "r-2") },
                 Content = label
             };
-            chip.SetDynamicResource(Border.StrokeProperty, "LineBrush");
-            SemanticProperties.SetDescription(chip, $"Set time to {hour:00}:00");
+            SemanticProperties.SetDescription(chip, label.Text);
             _quick.Add(chip);
         }
 
         Look(_summary, "FigtreeSemiBold", "FontUi");
         _summary.SetDynamicResource(Label.TextColorProperty, "AccentText");
 
+        // First, so it is in sight on a small phone too.
+        Add(_summary);
         Add(header);
         Add(WeekdayRow());
         Add(_days);
-        Add(new BoxView { HeightRequest = 1, Color = ThemeService.Res("Line") });
+        Add(new BoxView { HeightRequest = 1, Color = ThemeService.Res("Hair") });
         Add(time);
         Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, HorizontalScrollBarVisibility = ScrollBarVisibility.Never, Content = _quick });
-        Add(_summary);
         Refresh();
     }
 
@@ -113,13 +112,13 @@ public sealed class DateTimeChooser : VerticalStackLayout
 
     private void Refresh()
     {
-        var culture = CultureInfo.CurrentCulture;
+        var culture = L.Culture;
         _month.Text = _shownMonth.ToString("MMMM yyyy", culture);
-        _hour.Text = Value.Hour.ToString("00", culture);
+        _hour.Text = LanguageService.Uses24Hours ? Value.Hour.ToString("00", culture) : Value.ToString("h tt", culture);
         _minute.Text = Value.Minute.ToString("00", culture);
-        _summary.Text = $"Remind me {BottomSheet.When(Value)}";
-        SemanticProperties.SetDescription(_hour, $"Hour {Value.Hour}");
-        SemanticProperties.SetDescription(_minute, $"Minute {Value.Minute}");
+        _summary.Text = T("Remind me {0}", BottomSheet.When(Value));
+        SemanticProperties.SetDescription(_hour, T("Hour {0}", _hour.Text));
+        SemanticProperties.SetDescription(_minute, T("Minute {0}", _minute.Text));
 
         _days.Children.Clear();
         _days.RowDefinitions.Clear();
@@ -142,7 +141,7 @@ public sealed class DateTimeChooser : VerticalStackLayout
                 VerticalTextAlignment = TextAlignment.Center,
                 TextColor = chosen ? ThemeService.Res("OnAccent") : past ? soft.WithAlpha(0.5f) : ink
             };
-            Look(label, chosen ? "FigtreeBold" : "FigtreeSemiBold", "FontUi", keepColour: true);
+            Look(label, chosen ? "FigtreeSemiBold" : "Figtree", "FontUi", keepColour: true);
             var cell = new Pressable(past ? null : () =>
             {
                 Value = day + Value.TimeOfDay;
@@ -150,8 +149,8 @@ public sealed class DateTimeChooser : VerticalStackLayout
             })
             {
                 StrokeShape = new RoundRectangle { CornerRadius = 22 },
-                StrokeThickness = day == DateTime.Today && !chosen ? 1.5 : 0,
-                Stroke = new SolidColorBrush(ink),
+                StrokeThickness = day == DateTime.Today && !chosen ? 1 : 0,
+                Stroke = new SolidColorBrush(ThemeService.Res("Accent")),
                 BackgroundColor = chosen ? ThemeService.Res("Accent") : Colors.Transparent,
                 WidthRequest = 44,
                 HeightRequest = 44,
@@ -159,23 +158,23 @@ public sealed class DateTimeChooser : VerticalStackLayout
                 Content = label,
                 IsEnabled = !past
             };
-            SemanticProperties.SetDescription(cell, day.ToString("dddd d MMMM", culture) + (chosen ? ", chosen" : "") + (past ? ", past" : ""));
+            SemanticProperties.SetDescription(cell, day.ToString("dddd d MMMM", culture) + (chosen ? ", " + T("selected") : ""));
             var index = offset + d - 1;
             _days.Add(cell, index % 7, index / 7);
         }
     }
 
-    private static DayOfWeek FirstDay => CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+    private static DayOfWeek FirstDay => L.Culture.DateTimeFormat.FirstDayOfWeek;
 
     private static Grid WeekdayRow()
     {
         var row = new Grid { ColumnSpacing = 2 };
-        var names = CultureInfo.CurrentCulture.DateTimeFormat.ShortestDayNames;
+        var names = L.Culture.DateTimeFormat.ShortestDayNames;
         for (var c = 0; c < 7; c++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
             var label = new Label { Text = names[((int)FirstDay + c) % 7], HorizontalTextAlignment = TextAlignment.Center };
-            Look(label, "FigtreeMedium", "FontLabel");
+            Look(label, "Figtree", "FontLabel");
             label.SetDynamicResource(Label.TextColorProperty, "Soft");
             row.Add(label, c, 0);
         }
@@ -183,21 +182,18 @@ public sealed class DateTimeChooser : VerticalStackLayout
     }
 
     /// <summary>A value between a minus and a plus button, each a full size target.</summary>
-    private static Grid Stepper(Label value, string name, Action<int> step)
+    private static Grid Stepper(Label value, string earlier, string later, Action<int> step)
     {
         value.HorizontalTextAlignment = TextAlignment.Center;
         value.VerticalTextAlignment = TextAlignment.Center;
         var grid = new Grid { ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)] };
-        grid.Add(TextButton("−", $"Earlier {name}", () => step(-1)), 0, 0);
+        grid.Add(Pressable.Step(Icons.Minus, earlier, () => step(-1)), 0, 0);
         grid.Add(value, 1, 0);
-        grid.Add(TextButton("+", $"Later {name}", () => step(1)), 2, 0);
+        grid.Add(Pressable.Step(Icons.Plus, later, () => step(1)), 2, 0);
         return grid;
     }
 
-    private static Pressable TextButton(string text, string description, Action run) =>
-        Pressable.Tool(Pressable.Glyph(text, "FontTitle"), description, run);
-
-    private static Pressable IconButton(string icon, string description, Action run) => Pressable.Tool(Icons.Make(icon), description, run);
+    private static Pressable IconButton(string icon, string description, Action run) => Pressable.Quiet(Icons.Make(icon), description, run);
 
     private static void Look(Label label, string font, string size, bool keepColour = false)
     {
