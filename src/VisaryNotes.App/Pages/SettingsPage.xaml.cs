@@ -123,7 +123,8 @@ public partial class SettingsPage : ContentPage
                 StrokeThickness = on ? 2 : 1,
                 StrokeShape = Pressable.Corner,
                 BackgroundColor = Color.FromArgb(theme.Paper),
-                Padding = gap,
+                // The thicker edge of the chosen one goes inwards, so all names stay on one line.
+                Padding = on ? gap - 1 : gap,
                 Content = new VerticalStackLayout
                 {
                     Spacing = line,

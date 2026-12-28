@@ -77,13 +77,14 @@ public sealed class DateTimeChooser : VerticalStackLayout
         Look(_summary, "FigtreeSemiBold", "FontUi");
         _summary.SetDynamicResource(Label.TextColorProperty, "AccentText");
 
+        // First, so it is in sight on a small phone too.
+        Add(_summary);
         Add(header);
         Add(WeekdayRow());
         Add(_days);
         Add(new BoxView { HeightRequest = 1, Color = ThemeService.Res("Hair") });
         Add(time);
         Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, HorizontalScrollBarVisibility = ScrollBarVisibility.Never, Content = _quick });
-        Add(_summary);
         Refresh();
     }
 

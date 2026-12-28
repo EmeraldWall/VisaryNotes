@@ -49,6 +49,9 @@ public static partial class NoteTasks
         return tasks;
     }
 
+    /// <summary>A line as people read it, without its reminder marks.</summary>
+    public static string WithoutTimes(string line) => DueMark().Replace(line, "");
+
     /// <summary>When a task reminds: its time, or the morning of its day.</summary>
     public static DateTime? ReminderAt(NoteTask task) =>
         task.Due is not { } due ? null : task.HasTime ? due : due.Date.AddHours(DayReminderHour);

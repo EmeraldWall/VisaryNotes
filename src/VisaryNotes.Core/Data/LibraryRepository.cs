@@ -648,7 +648,7 @@ public sealed class LibraryRepository
     {
         var lines = body.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Skip(1);
         var first = lines.FirstOrDefault() ?? "";
-        first = first.TrimStart('#', '>', '-', '*', ' ').Replace("**", "").Replace("[ ]", "").Replace("[x]", "").Trim();
+        first = NoteTasks.WithoutTimes(first).TrimStart('#', '>', '-', '*', ' ').Replace("**", "").Replace("[ ]", "").Replace("[x]", "").Trim();
         return first.Length > 120 ? first[..120] : first;
     }
 
