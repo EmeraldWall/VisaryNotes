@@ -22,9 +22,7 @@
     <x:Double x:Key="R0">0</x:Double>
     <x:Double x:Key="R1">4</x:Double>
     <x:Double x:Key="R2">8</x:Double>
-    <x:Double x:Key="RPill">999</x:Double>
     <x:Double x:Key="Hairline">1</x:Double>
-    <x:Double x:Key="QuoteBar">4</x:Double>
     <x:Double x:Key="PillMark">3</x:Double>
     <Thickness x:Key="PadSp0">0</Thickness>
     <Thickness x:Key="PadSp1">4</Thickness>
