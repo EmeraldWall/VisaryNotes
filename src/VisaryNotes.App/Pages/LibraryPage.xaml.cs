@@ -201,10 +201,11 @@ public partial class LibraryPage : ContentPage
 #endif
 
         var (notes, docs) = await _repo.CountsAsync();
-        Header.Caption = _filter switch
+        // An empty list says so in words below; a count of nothing adds nothing.
+        Header.Caption = items.Count == 0 ? "" : _filter switch
         {
-            LibraryFilter.Trash => items.Count == 0 ? "" : N(items.Count, "1 deleted note", "{0} deleted notes"),
-            LibraryFilter.Tasks => items.Count == 0 ? "" : N(items.Count, "1 open task", "{0} open tasks"),
+            LibraryFilter.Trash => N(items.Count, "1 deleted note", "{0} deleted notes"),
+            LibraryFilter.Tasks => N(items.Count, "1 open task", "{0} open tasks"),
             LibraryFilter.Notes => N(notes, "1 note", "{0} notes"),
             LibraryFilter.Documents => N(docs, "1 document", "{0} documents"),
             _ => N(notes, "1 note", "{0} notes") + ", " + N(docs, "1 document", "{0} documents")
