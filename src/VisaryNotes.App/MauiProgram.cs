@@ -25,9 +25,9 @@ public static class MauiProgram
             .ConfigureFonts(fonts =>
             {
                 // All fonts are bundled under open licences (licenses/ folder at the repository root).
-                fonts.AddFont("Figtree-Medium.ttf", "FigtreeMedium");
+                fonts.AddFont("Figtree-Regular.ttf", "Figtree");
                 fonts.AddFont("Figtree-SemiBold.ttf", "FigtreeSemiBold");
-                fonts.AddFont("Figtree-Bold.ttf", "FigtreeBold");
+                fonts.AddFont("FluentIcons.ttf", "Icons");
                 fonts.AddFont("Literata-Regular.ttf", "Literata");
                 fonts.AddFont("Literata-SemiBold.ttf", "LiterataSemiBold");
                 fonts.AddFont("JetBrainsMono-Regular.ttf", "Mono");
@@ -47,9 +47,10 @@ public static class MauiProgram
         builder.Services.AddTransient<AboutPage>();
 
 #if ANDROID
+        builder.Services.AddSingleton<IFontManager, Platforms.Android.Handlers.WeightedFonts>();
         Platforms.Android.Handlers.MarkdownSpans.Register();
         Platforms.Android.Handlers.PlainFields.Register();
-        Platforms.Android.Handlers.PillElevation.Register();
+        Platforms.Android.Handlers.Raise.Register();
         Platforms.Android.Handlers.WebFiles.Register();
         Platforms.Android.Handlers.WebProcess.Register();
         Platforms.Android.Handlers.SafeInsets.Register();

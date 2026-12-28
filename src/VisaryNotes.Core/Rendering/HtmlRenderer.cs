@@ -86,6 +86,9 @@ public static class HtmlRenderer
         css.Append(":root{");
         foreach (var (k, v) in t.Colors)
             css.Append("--").Append(k).Append(':').Append(v).Append(';');
+        // Thin lines: ink at a low strength.
+        var hair = Contrast.Parse(t.Ink).Select(v => Num(Math.Round(v * 255)));
+        css.Append("--hair:rgba(").AppendJoin(',', hair).Append(',').Append(Num(t.HairAlpha)).Append(");");
         css.Append("--scheme:").Append(t.IsDark ? "dark" : "light").Append(';');
         css.Append("--read-size:").Append(Num(settings.FontSizePx)).Append("px;");
         css.Append("--read-font:'").Append(settings.ReadingFont).Append("',Georgia,serif;");
@@ -93,7 +96,7 @@ public static class HtmlRenderer
         css.Append(BaseCss);
         // The highlight layer does not see the page's colour variables in every WebView, so its colours are written out.
         css.Append("::highlight(vn-hl){background-color:").Append(t.Highlight).Append(";text-decoration:underline 2px ").Append(t.Accent).Append('}');
-        css.Append("::highlight(vn-find){background-color:").Append(t.Selection).Append('}');
+        css.Append("::highlight(vn-find){background-color:").Append(t.Highlight).Append('}');
         css.Append("::highlight(vn-find-now){background-color:").Append(t.Accent).Append(";color:").Append(t.OnAccent).Append('}');
 
         var sb = new StringBuilder();

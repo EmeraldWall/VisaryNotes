@@ -20,8 +20,6 @@ public sealed class ThemeService
 
     public Theme Current { get; private set; }
 
-    public bool Solid => _settings.ReduceTransparency || Current.IsHighContrast;
-
     public void Apply(string? name = null)
     {
         if (name is not null)
@@ -30,7 +28,10 @@ public sealed class ThemeService
         var r = Application.Current!.Resources;
         var t = Current;
 
+        // Three surfaces, as in WinUI 3: the page behind everything, what lies on it, and the paper that is read.
         r["Paper"] = C(t.Paper);
+        r["Base"] = C(t.Base);
+        r["Card"] = C(t.Card);
         r["Ink"] = C(t.Ink);
         r["Soft"] = C(t.Soft);
         r["Accent"] = C(t.Accent);
@@ -38,27 +39,21 @@ public sealed class ThemeService
         r["OnAccent"] = C(t.OnAccent);
         r["Highlight"] = C(t.Highlight);
         r["Selection"] = C(t.Selection);
+        // A control that needs its outline to be seen uses Line; everything else gets the thin Hair.
         r["Line"] = C(t.Line);
-        r["Fill"] = C(t.Ink).WithAlpha(t.IsDark ? 0.10f : 0.06f);
-
-        // Bars that sit over content (top strip, mode bar, toolbar) take a tint between paper and desk, so they
-        // read as bars and never vanish into the page. The glass colour alone is almost the paper colour in the
-        // light themes, which left bars looking transparent on phones.
-        var bar = Mix(C(t.Paper), C(t.Desk), 0.7f);
-        r["Bar"] = t.IsHighContrast ? C(t.Paper) : Solid ? bar : bar.WithAlpha(BarAlpha);
+        r["Hair"] = C(t.Ink).WithAlpha((float)t.HairAlpha);
+        r["Fill"] = C(t.Ink).WithAlpha(t.IsDark ? 0.08f : 0.05f);
+        r["Track"] = C(t.Ink).WithAlpha(t.IsDark ? 0.10f : 0.06f);
         r["Clear"] = Colors.Transparent;
-        r["BarEdge"] = t.IsHighContrast ? C(t.Line) : C(t.Line).WithAlpha(t.IsDark ? 0.7f : 0.55f);
-
-        foreach (var key in new[] { "Paper", "Ink", "OnAccent", "Line", "BarEdge" })
+        foreach (var key in new[] { "Hair", "Line", "Accent" })
             r[key + "Brush"] = new SolidColorBrush((Color)r[key]);
+        foreach (var kind in new[] { "word", "sheet", "slides", "pdf" })
+            r["Kind-" + kind] = C(t[kind]);
 
         Application.Current.UserAppTheme = t.IsDark ? AppTheme.Dark : AppTheme.Light;
         ApplySystemBars();
         Changed?.Invoke(this, EventArgs.Empty);
     }
-
-    /// <summary>Bars stay faintly translucent; text under them shows at most this faintly (tools/design/contrast.py).</summary>
-    public const float BarAlpha = 0.97f;
 
     public static Color C(string hex) => Color.FromArgb(hex);
 
@@ -85,9 +80,6 @@ public sealed class ThemeService
         };
     }
 
-    private static Color Mix(Color a, Color b, float t) =>
-        new(a.Red + (b.Red - a.Red) * t, a.Green + (b.Green - a.Green) * t, a.Blue + (b.Blue - a.Blue) * t);
-
     public static Color Res(string key) =>
         Application.Current?.Resources.TryGetValue(key, out var v) == true && v is Color c ? c : Colors.Magenta;
 
@@ -101,13 +93,13 @@ public sealed class ThemeService
         var bars = AndroidX.Core.View.WindowCompat.GetInsetsController(window, window.DecorView!)!;
         bars.AppearanceLightStatusBars = !Current.IsDark;
         bars.AppearanceLightNavigationBars = !Current.IsDark;
-        // Before Android 15 apps are not drawn behind the system bars, so the bars take the paper colour.
+        // Before Android 15 apps are not drawn behind the system bars, so the bars take the colour of the page.
         if (!OperatingSystem.IsAndroidVersionAtLeast(35))
         {
-            var paper = Microsoft.Maui.Platform.ColorExtensions.ToPlatform(C(Current.Paper));
+            var page = Microsoft.Maui.Platform.ColorExtensions.ToPlatform(C(Current.Base));
 #pragma warning disable CA1422 // Only reached below Android 15.
-            window.SetStatusBarColor(paper);
-            window.SetNavigationBarColor(paper);
+            window.SetStatusBarColor(page);
+            window.SetNavigationBarColor(page);
 #pragma warning restore CA1422
         }
 #endif

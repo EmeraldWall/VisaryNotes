@@ -8,6 +8,15 @@ namespace VisaryNotes.App.Controls;
 /// </summary>
 public sealed class PressRow : Grid
 {
+    public static readonly BindableProperty IsSelectedProperty = BindableProperty.Create(nameof(IsSelected), typeof(bool), typeof(PressRow), false);
+
+    /// <summary>A chosen row lies on a tinted card (drawn by the platform, so no row needs a shape of its own).</summary>
+    public bool IsSelected
+    {
+        get => (bool)GetValue(IsSelectedProperty);
+        set => SetValue(IsSelectedProperty, value);
+    }
+
     public event EventHandler? Tapped;
     public event EventHandler? LongPressed;
 

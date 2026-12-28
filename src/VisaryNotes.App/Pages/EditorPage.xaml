@@ -5,29 +5,26 @@
              xmlns:l="clr-namespace:VisaryNotes.App.Localization"
              x:Class="VisaryNotes.App.Pages.EditorPage">
 
-    <Grid>
-        <controls:MarkdownEditor x:Name="Body" AutoSize="Disabled"
-                                 Placeholder="{l:T 'Start with a heading, then write'}"
-                                 SemanticProperties.Description="{l:T 'Note text in Markdown'}" />
-        <!-- The preview WebView is created on first use: WebViews are slow to create. -->
-        <ContentView x:Name="PreviewHost" IsVisible="False" />
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Save state and word count only: the note's own title is already the first line below. -->
+        <controls:PageBar x:Name="Top" />
 
-        <controls:GlassView x:Name="Strip" VerticalOptions="Start" HeightRequest="{StaticResource HStrip}">
-            <!-- Save state and word count only: the note's own heading is already the first line below (E13). -->
-            <Grid Padding="{StaticResource InsetStrip}">
-                <Label x:Name="SaveState" Style="{StaticResource T2}" VerticalTextAlignment="Center" />
-            </Grid>
-        </controls:GlassView>
+        <Grid Grid.Row="1" BackgroundColor="{DynamicResource Paper}">
+            <controls:MarkdownEditor x:Name="Body" AutoSize="Disabled" Margin="{StaticResource InsetWriting}"
+                                     Placeholder="{l:T 'Title'}"
+                                     SemanticProperties.Description="{l:T 'Note text'}" />
+            <!-- The preview WebView is created on first use: WebViews are slow to create. -->
+            <ContentView x:Name="PreviewHost" IsVisible="False" />
+        </Grid>
 
-        <VerticalStackLayout x:Name="Dock" VerticalOptions="End">
-            <Grid Padding="{StaticResource InsetPillRow}">
-                <controls:ActionPill x:Name="Pill" />
-            </Grid>
-            <controls:GlassView x:Name="ToolbarGlass">
-                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" Margin="{StaticResource InsetBar}">
-                    <HorizontalStackLayout x:Name="Toolbar" Spacing="{StaticResource Sp1}" />
+        <!-- While writing, the formatting; while reading, what can be done with the note. -->
+        <Grid x:Name="Dock" Grid.Row="2">
+            <controls:Bar x:Name="Formatting">
+                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                    <HorizontalStackLayout x:Name="Toolbar" Padding="{StaticResource InsetStripBack}" />
                 </ScrollView>
-            </controls:GlassView>
-        </VerticalStackLayout>
+            </controls:Bar>
+            <controls:CommandBar x:Name="Commands" IsVisible="False" />
+        </Grid>
     </Grid>
 </ContentPage>

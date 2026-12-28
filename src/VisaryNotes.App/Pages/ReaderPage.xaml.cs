@@ -45,7 +45,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         InitializeComponent();
 
         _chromeSync = new WebChrome(Web, () => Top, () => Dock);
-        _chromeSync.Track(Top, Dock, Pill, ModeBar);
+        _chromeSync.Track(Top, Dock, Tools);
 
         Modes.SelectedChanged += async (_, i) =>
         {
@@ -58,6 +58,8 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         Web.Navigated += async (_, _) => await OnPageReadyAsync();
         CloseSheet.Content = Icons.Make(Icons.Close);
         CloseSheet.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => ShowSheet(false)) });
+        SendThought.Content = Icons.Make(Icons.Send, "AccentText");
+        SendThought.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await AddThoughtAsync()) });
         OpenNote.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await OpenLinkedNoteAsync()) });
         FindPrev.Content = Icons.Make(Icons.Up);
         FindNext.Content = Icons.Make(Icons.Down);
@@ -86,7 +88,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         OpenedDocument? opened;
         try
         {
-            FileName.Text = (await _repo.GetDocumentAsync(id))?.DisplayName ?? "";
+            Top.Title = (await _repo.GetDocumentAsync(id))?.DisplayName ?? "";
             opened = await OpenAsync(id);
             if (opened is null)
                 return;
@@ -111,13 +113,15 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         var textOnly = !doc.HasOriginal || opened.Password is not null && !CanDrawLocked;
         _mode = pagesOnly ? ViewMode.Original : textOnly ? ViewMode.Reading : (ViewMode)entry.ViewMode;
         Modes.SetItems(doc.IsSheet ? [T("Cards"), T("Table")] : doc.IsSlides ? [T("Text"), T("Slides")] : [T("Reading"), T("Original")], (int)_mode);
-        ModeBar.IsVisible = !pagesOnly && !textOnly;
-        FileName.Text = entry.DisplayName;
+        Modes.IsVisible = !pagesOnly && !textOnly;
+        if (doc.HasText)
+            Top.Trailing = Pressable.Quiet(Icons.Make(Icons.Search), T("Find in document"), () => SetFinding(true));
+        Top.Title = entry.DisplayName;
         _docs.Changed += OnNamesChanged;
         WebRestart.Restarted += OnWebRestarted;
         WebRestart.GaveUp += OnWebGaveUp;
         PublishToWidget();
-        BuildPill();
+        BuildTools();
         await RenderAsync();
         if (pagesOnly)
             _ = Notice.ShowAsync(this, PdfReader.ScanWarning, above: Dock);
@@ -176,7 +180,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         if (_opened is not { } opened || await _repo.GetDocumentAsync(opened.Entry.Id) is not { } now)
             return;
         opened.Entry.DisplayName = now.DisplayName;
-        FileName.Text = now.DisplayName;
+        Top.Title = now.DisplayName;
     }
 
     protected override void OnDisappearing()
@@ -205,15 +209,20 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         _opened = null;
     }
 
-    private void BuildPill()
+    /// <summary>The two views where the file has them, then its notes, then the rest. On the left for a left hand.</summary>
+    private void BuildTools()
     {
-        Pill.SetActions(
-        [
-            new PillAction(Icons.Back, T("Back to Library"), () => Go.BackAsync(this)),
-            new PillAction(Icons.Notes, _marks.Count > 0 ? T("Notes ({0})", _marks.Count) : T("Notes"), ShowLinkedNoteAsync, IsPrimary: true),
-            new PillAction(Icons.More, T("More reading tools"), MoreAsync)
-        ]);
-        Pill.IsVisible = true;
+        var notes = CommandBar.Button(Icons.Notes, _marks.Count > 0 ? T("Notes ({0})", _marks.Count) : T("Notes"), ShowLinkedNoteAsync);
+        var more = CommandBar.Button(Icons.More, T("More"), MoreAsync);
+        View[] order = !Modes.IsVisible ? [notes, more] : _settings.Hand == Handedness.Left ? [more, notes, Modes] : [Modes, notes, more];
+        ToolRow.Clear();
+        ToolRow.ColumnDefinitions.Clear();
+        foreach (var view in order)
+        {
+            ToolRow.ColumnDefinitions.Add(new ColumnDefinition(view == Modes || !Modes.IsVisible ? GridLength.Star : GridLength.Auto));
+            ToolRow.Add(view, ToolRow.ColumnDefinitions.Count - 1);
+        }
+        Tools.IsVisible = !FindBar.IsVisible;
     }
 
     // The page
@@ -225,10 +234,8 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         var render = ++_render;
         // The page reserves the bars' space from the first frame (sizes from the design tokens); the
         // WebChrome sync refines it. Text also follows Android's system font size.
-        var pillRow = ThemeCatalog.Token("space", "sp-3") + ThemeCatalog.Token("size", "h-control") + 2 * ThemeCatalog.Token("space", "sp-1");
-        var modeBar = ModeBar.IsVisible ? ThemeCatalog.Token("size", "h-control") + 2 * ThemeCatalog.Token("space", "sp-2") : 0;
         var settings = new ReaderSettings(_themes.Current, _settings.ReadingFontSize * SystemFontScale(),
-            TopInsetPx: ThemeCatalog.Token("size", "h-strip"), BottomInsetPx: pillRow + modeBar);
+            TopInsetPx: ThemeCatalog.Token("size", "h-strip"), BottomInsetPx: ThemeCatalog.Token("size", "h-bar"));
         var (doc, mode, marks) = (_opened.Document, _mode, _marks);
         string html;
         try
@@ -263,7 +270,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     }
 
     private void ShowProgress() =>
-        Progress.Text = _opened is { Document.IsPaged: true } o ? $"{Math.Max(1, _page > 0 ? _page : (int)(_progress * o.Document.PageCount) + 1).ToString(Culture)} / {o.Document.PageCount}" : $"{Math.Round(_progress * 100)}%";
+        Top.Caption = _opened is { Document.IsPaged: true } o ? $"{Math.Max(1, _page > 0 ? _page : (int)(_progress * o.Document.PageCount) + 1).ToString(Culture)} / {o.Document.PageCount}" : $"{Math.Round(_progress * 100)}%";
 
     /// <summary>
     /// Runs once per page load. Both the WebView's Navigated event and the page's own "ready" message call it,
@@ -458,8 +465,8 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
             {
                 Children =
                 {
-                    new Label { Text = name, Style = (Style)Application.Current!.Resources["T2"] },
-                    new Label { Text = value, Style = (Style)Application.Current.Resources["T1"], MaxLines = int.MaxValue, LineBreakMode = LineBreakMode.WordWrap }
+                    new Label { Text = name, Style = (Style)Application.Current!.Resources["Second"] },
+                    new Label { Text = value, Style = (Style)Application.Current.Resources["Body"], MaxLines = int.MaxValue, LineBreakMode = LineBreakMode.WordWrap }
                 }
             });
         if (await BottomSheet.DetailsAsync(this, T("Row {0}", s.Rows[row].Number), list, T("Copy")))
@@ -495,7 +502,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         if (_opened is null)
             return;
         _marks = await _repo.GetHighlightsAsync(_opened.Entry.Id);
-        BuildPill();
+        BuildTools();
         await Web.CallAsync("vnSetHighlights", new PageMessages.Json(HtmlRenderer.MarksJson(_marks)));
     }
 
@@ -505,17 +512,17 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         if (_marks.FirstOrDefault(m => m.Id == id) is not { } mark)
             return;
         await BottomSheet.MenuAsync(this, T("Highlight"), mark.Text.Length > 160 ? mark.Text[..160].TrimEnd() + "\u2026" : mark.Text,
-            new SheetOption(T("Quote to note"), async () =>
+            new SheetOption(Icons.Quote, T("Quote to note"), async () =>
             {
                 await QuoteAsync(new Passage(mark.Text, mark.Before, mark.After, mark.Page));
                 await RefreshMarksAsync();
             }),
-            new SheetOption(T("Copy"), async () =>
+            new SheetOption(Icons.Copy, T("Copy"), async () =>
             {
                 await Clipboard.Default.SetTextAsync(mark.Text);
                 _ = Notice.ShowAsync(this, T("Copied"), above: Dock);
             }),
-            new SheetOption(T("Remove highlight"), async () =>
+            new SheetOption(Icons.Delete, T("Remove highlight"), async () =>
             {
                 if (await _repo.RemoveHighlightAsync(id) is not { } removed)
                     return;
@@ -592,7 +599,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
             return;
         var note = await _repo.GetLinkedNoteAsync(_opened.Entry.Id);
         SheetTitle.Text = note?.Title ?? T("No notes yet");
-        var body = note?.Body ?? T("Select text in the document and choose **Quote to note**. The quote lands here with a link back to its place.");
+        var body = note is not null ? MarkdownRenderer.WithoutTitle(note.Body) : T("Select text in the document and choose **Quote to note**. The quote lands here with a link back to its place.");
         var html = HtmlRenderer.Page(MarkdownRenderer.ToHtml(body, sayTime: BottomSheet.When), ViewMode.Reading, new ReaderSettings(_themes.Current, 16));
         NoteView.Source = new HtmlWebViewSource { Html = html, BaseUrl = "file:///android_asset/" };
         OpenNote.IsVisible = note is not null;
@@ -634,18 +641,18 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
 
     // Reading tools
 
-    /// <summary>Reading tools that similar readers offer, kept in one sheet so the pill stays at three buttons.</summary>
+    /// <summary>Reading tools that similar readers offer, kept in one sheet so the bar stays short.</summary>
     private Task MoreAsync()
     {
         if (_opened is null)
             return Task.CompletedTask;
         var doc = _opened.Document;
         return BottomSheet.MenuAsync(this, _opened.Entry.DisplayName, null,
-            doc.HasText ? new SheetOption(T("Find in document"), () => { SetFinding(true); return Task.CompletedTask; }) : null,
-            new SheetOption(T("Contents"), ContentsAsync),
-            doc.IsPaged && doc.PageCount > 3 ? new SheetOption(T("Go to page"), GoToPageAsync) : null,
-            _mode == ViewMode.Reading ? new SheetOption(T("Text size"), TextSizeAsync) : null,
-            new SheetOption(T("Share file"), ShareAsync));
+            doc.HasText ? new SheetOption(Icons.Search, T("Find in document"), () => { SetFinding(true); return Task.CompletedTask; }) : null,
+            new SheetOption(Icons.Contents, T("Contents"), ContentsAsync),
+            doc.IsPaged && doc.PageCount > 3 ? new SheetOption(Icons.GoToPage, T("Go to page"), GoToPageAsync) : null,
+            _mode == ViewMode.Reading ? new SheetOption(Icons.TextSize, T("Text size"), TextSizeAsync) : null,
+            new SheetOption(Icons.Share, T("Share file"), ShareAsync));
     }
 
     private async Task GoToPageAsync()
@@ -677,7 +684,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
             return;
         }
         var top = items.Min(i => i.Level);
-        var chosen = await BottomSheet.PickAsync(this, T("Contents"), items.Select(i => i.Title).ToList(), levels: items.Select(i => Math.Min(i.Level - top + 1, 4)).ToList());
+        var chosen = await BottomSheet.PickAsync(this, T("Contents"), items.Select(i => (i.Title, Math.Min(i.Level - top + 1, 4))));
         if (chosen < 0)
             return;
         if (items[chosen].Page > 0)
@@ -696,9 +703,9 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
                 await RenderAsync();
         }
         return BottomSheet.MenuAsync(this, T("Text size"), T("Now {0}. Your phone's own text size is also applied.", _settings.ReadingFontSize),
-            new SheetOption(T("Larger"), () => Set(_settings.ReadingFontSize + 1)),
-            new SheetOption(T("Smaller"), () => Set(_settings.ReadingFontSize - 1)),
-            new SheetOption(T("Reset"), () => Set(SettingsService.DefaultReadingFontSize)));
+            new SheetOption(Icons.Plus, T("Larger"), () => Set(_settings.ReadingFontSize + 1)),
+            new SheetOption(Icons.Minus, T("Smaller"), () => Set(_settings.ReadingFontSize - 1)),
+            new SheetOption(Icons.Restore, T("Reset"), () => Set(SettingsService.DefaultReadingFontSize)));
     }
 
     private Task ShareAsync() =>
@@ -718,7 +725,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         if (!on)
             FindEntry.PutAway();
         FindBar.IsVisible = on;
-        PillRow.IsVisible = !on;
+        Tools.IsVisible = !on && _opened is not null;
         if (on)
         {
             if (focus)

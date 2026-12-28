@@ -7,13 +7,12 @@ using static VisaryNotes.Core.Localization.L;
 namespace VisaryNotes.App.Controls;
 
 /// <summary>One action in a sheet: what it says and what it does.</summary>
-public sealed record SheetOption(string Label, Func<Task> Run);
+public sealed record SheetOption(string Icon, string Label, Func<Task> Run);
 
 /// <summary>
-/// The app's only popup: a bottom sheet in the Act zone instead of a centred system dialog.
-/// Paper surface with a 2dp ink rule on top and 4dp top corners, 56dp rows and buttons,
-/// the primary button filled with the accent on the side of the user's hand. A tap on the scrim or the back
-/// button cancels. The sheet is laid over the page's root grid, so it needs no extra window or navigation.
+/// The app's only popup: a WinUI 3 dialog or menu that rises from the bottom edge, where the thumb is, instead of a
+/// centred system dialog. A tap outside it or the back button cancels. The sheet is laid over the page's root grid, so
+/// it needs no extra window or navigation.
 /// </summary>
 public static class BottomSheet
 {
@@ -23,16 +22,19 @@ public static class BottomSheet
 
     private static readonly Dictionary<Page, Action> Open = new();
 
-    /// <summary>A list of choices. Returns the place of the chosen one, or -1 when cancelled.</summary>
-    /// <param name="levels">How deep each choice sits in an outline, from 1.</param>
-    public static Task<int> PickAsync(ContentPage page, string title, IReadOnlyList<string> options, string? message = null, IReadOnlyList<int>? levels = null) =>
-        ShowAsync(page, title, message, options, primary: null, secondary: T("Cancel"), levels: levels);
+    /// <param name="Detail">A second part at the end of the row, such as a time.</param>
+    /// <param name="Level">How deep the choice sits in an outline, from 1.</param>
+    private sealed record Choice(string Label, string? Icon = null, string? Detail = null, int Level = 1);
+
+    /// <summary>An outline to choose a place from. Returns the place of the chosen one, or -1 when cancelled.</summary>
+    public static Task<int> PickAsync(ContentPage page, string title, IEnumerable<(string Label, int Level)> outline) =>
+        ShowAsync(page, title, null, outline.Select(o => new Choice(o.Label, Level: o.Level)).ToList(), primary: null, secondary: T("Cancel"));
 
     /// <summary>A list of actions, the chosen one of which is run. Options that do not apply are passed as null.</summary>
     public static async Task MenuAsync(ContentPage page, string title, string? message, params SheetOption?[] options)
     {
         var shown = options.OfType<SheetOption>().ToList();
-        var index = await PickAsync(page, title, shown.Select(o => o.Label).ToList(), message);
+        var index = await ShowAsync(page, title, message, shown.Select(o => new Choice(o.Label, o.Icon)).ToList(), primary: null, secondary: T("Cancel"));
         if (index >= 0)
             await shown[index].Run();
     }
@@ -59,9 +61,7 @@ public static class BottomSheet
             IsPassword = password, Keyboard = keyboard ?? (password ? Keyboard.Plain : Keyboard.Default)
         };
         SemanticProperties.SetDescription(entry, title);
-        var field = new Border { Content = entry };
-        if (Application.Current!.Resources.TryGetValue("Field", out var style) && style is Style s)
-            field.Style = s;
+        var field = new Field { Content = entry };
         entry.Loaded += (_, _) =>
         {
             entry.Focus();
@@ -70,7 +70,7 @@ public static class BottomSheet
         };
         Action? submit = null;
         entry.Completed += (_, _) => submit?.Invoke();
-        var result = await ShowAsync(page, title, message, [], accept, T("Cancel"), field, onOpen: s => submit = s);
+        var result = await ShowAsync(page, title, message, [], accept, T("Cancel"), field, onOpen: accept => submit = accept);
         entry.PutAway();
         // A password may start or end with a space.
         var text = password ? entry.Text : entry.Text?.Trim();
@@ -98,12 +98,13 @@ public static class BottomSheet
         if (toMonday != 1)
             choices.Add((T("Next Monday"), now.Date.AddDays(toMonday == 0 ? 7 : toMonday).AddHours(9)));
 
-        var labels = choices.Select(c => $"{c.Label}, {When(c.At)}").ToList();
-        labels.Add(T("Pick a date and time"));
+        // The label says the day, so the end of the row only adds the time.
+        var rows = choices.Select(c => new Choice(c.Label, Icons.Alarm, LanguageService.Time(c.At))).ToList();
+        rows.Add(new Choice(T("Pick a date and time"), Icons.Calendar));
         if (current is not null)
-            labels.Add(T("Remove reminder"));
-        var picked = await PickAsync(page, string.IsNullOrWhiteSpace(task) ? T("Remind me") : T("Remind me: {0}", task), labels,
-            current is { } c0 ? T("Now set for {0}", When(c0)) : null);
+            rows.Add(new Choice(T("Remove reminder"), Icons.RemoveReminder));
+        var picked = await ShowAsync(page, string.IsNullOrWhiteSpace(task) ? T("Remind me") : T("Remind me: {0}", task),
+            current is { } c0 ? T("Now set for {0}", When(c0)) : null, rows, primary: null, secondary: T("Cancel"));
         if (picked < 0)
             return null;
         if (picked < choices.Count)
@@ -142,8 +143,8 @@ public static class BottomSheet
 
     /// <param name="body">Extra controls shown under the message, such as a text field or date pickers.</param>
     /// <param name="onOpen">Receives an action that submits the sheet, for a control in the body such as the keyboard's Done key.</param>
-    private static async Task<int> ShowAsync(ContentPage page, string title, string? message, IReadOnlyList<string> options, string? primary, string? secondary,
-        View? body = null, IReadOnlyList<int>? levels = null, Action<Action>? onOpen = null)
+    private static async Task<int> ShowAsync(ContentPage page, string title, string? message, IReadOnlyList<Choice> choices, string? primary, string? secondary,
+        View? body = null, Action<Action>? onOpen = null)
     {
         if (page.Content is not Grid root)
             return Cancelled;
@@ -153,25 +154,35 @@ public static class BottomSheet
         var services = IPlatformApplication.Current!.Services;
         var theme = services.GetRequiredService<ThemeService>().Current;
         var hand = services.GetRequiredService<SettingsService>().Hand;
-        var ink = ThemeService.Res("Ink");
-        var paper = ThemeService.Res("Paper");
-        var line = ThemeService.Res("Line");
-        double Size(string group, string key) => ThemeCatalog.Token(group, key);
-        double Font(string key) => (double)Application.Current!.Resources[key];
-        Thickness Inset(string key) => (Thickness)Application.Current!.Resources[key];
+        double Space(string key) => ThemeCatalog.Token("space", key);
+        var rowHeight = ThemeCatalog.Token("size", "h-control");
+        Style Look(string key) => (Style)Application.Current!.Resources[key];
 
         // The scrim dims the page so the sheet reads as the only thing to act on; black in every theme.
         var scrim = new BoxView { Color = Colors.Black, Opacity = 0 };
         var targetScrim = theme.IsDark ? 0.6 : 0.32;
 
-        var content = new VerticalStackLayout { Padding = Inset("InsetSheet"), Spacing = Size("space", "sp-3") };
-        var heading = new Label { Text = title, FontFamily = "FigtreeBold", FontSize = Font("FontTitle"), TextColor = ink, LineBreakMode = LineBreakMode.WordWrap, MaxLines = 4 };
+        // Text and buttons stand at the same distance from the edge. Rows reach further out, because what shows when one
+        // is pressed is wider than its words.
+        var (edge, reach) = (Space("sp-6"), Space("sp-3"));
+        var content = new VerticalStackLayout { Padding = new Thickness(0, edge, 0, Space("sp-4")), Spacing = Space("sp-3") };
+        void Put(View view, double side)
+        {
+            view.Margin = new Thickness(side, 0);
+            content.Add(view);
+        }
+
+        var heading = new Label { Text = title, Style = Look("PageTitle"), LineBreakMode = LineBreakMode.WordWrap, MaxLines = 4 };
         SemanticProperties.SetHeadingLevel(heading, SemanticHeadingLevel.Level1);
-        content.Add(heading);
+        Put(heading, edge);
         if (!string.IsNullOrWhiteSpace(message))
-            content.Add(new Label { Text = message, FontFamily = "FigtreeMedium", FontSize = Font("FontUi"), LineHeight = 1.4, TextColor = ink, LineBreakMode = LineBreakMode.WordWrap });
+        {
+            var text = new Label { Text = message, Style = Look("Note"), LineHeight = 1.2 };
+            text.SetDynamicResource(Label.TextColorProperty, "Ink");
+            Put(text, edge);
+        }
         if (body is not null)
-            content.Add(body);
+            Put(body, edge);
 
         Grid? overlay = null;
         Border? panel = null;
@@ -181,60 +192,60 @@ public static class BottomSheet
                 return;
             Open.Remove(page);
             done.TrySetResult(result);
-            await Task.WhenAll(scrim.FadeToAsync(0, 140), panel!.TranslateToAsync(0, 400, 160, Easing.CubicIn));
+            await Task.WhenAll(scrim.FadeToAsync(0, Motion.Fast), panel!.TranslateToAsync(0, panel!.Height, Motion.Fast, Easing.CubicIn));
             root.Remove(overlay);
         }
 
         View Row(int index)
         {
-            var label = new Label
+            var choice = choices[index];
+            var line = new Grid
             {
-                Text = options[index],
-                FontFamily = "FigtreeSemiBold",
-                FontSize = Font("FontUi"),
-                TextColor = ink,
-                VerticalTextAlignment = TextAlignment.Center,
-                VerticalOptions = LayoutOptions.Center,
-                Margin = new Thickness(levels is null ? 0 : (levels[index] - 1) * Size("space", "sp-4"), 0, 0, 0)
+                ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)],
+                ColumnSpacing = choice.Icon is null ? 0 : Space("sp-4"),
+                Padding = new Thickness((choice.Level - 1) * Space("sp-4"), 0, 0, 0)
             };
-            var row = new Pressable(() => Close(index)) { MinimumHeightRequest = Size("size", "h-primary"), Padding = Inset("InsetRow"), Content = label };
-            SemanticProperties.SetDescription(row, options[index]);
-            return new VerticalStackLayout { Children = { row, new BoxView { HeightRequest = 1, Color = line } } };
+            if (choice.Icon is { } icon)
+                line.Add(Icons.Make(icon), 0);
+            line.Add(new Label { Text = choice.Label, Style = Look("Body"), VerticalOptions = LayoutOptions.Center }, 1);
+            if (choice.Detail is { } detail)
+                line.Add(new Label { Text = detail, Style = Look("Second"), VerticalOptions = LayoutOptions.Center }, 2);
+            var row = new Pressable(() => Close(index)) { MinimumHeightRequest = rowHeight, Padding = new Thickness(edge - reach, 0), Content = line };
+            SemanticProperties.SetDescription(row, choice.Detail is null ? choice.Label : $"{choice.Label}, {choice.Detail}");
+            return row;
         }
 
-        if (options.Count > 0)
+        if (choices.Count > 0)
         {
             // Long lists scroll inside the sheet, which leaves a quarter of the page in view. The last row in sight is
             // cut in half, so it is plain that there is more.
-            var row = Size("size", "h-primary") + 1;
             var most = Math.Max(240, root.Height * 0.75 - 190);
-            if (options.Count * row > most)
-                most = (Math.Floor(most / row - 0.5) + 0.5) * row;
-            content.Add(new BoxView { HeightRequest = 1, Color = line });
-            if (options.Count > LongList)
+            if (choices.Count * rowHeight > most)
+                most = (Math.Floor(most / rowHeight - 0.5) + 0.5) * rowHeight;
+            if (choices.Count > LongList)
             {
-                content.Add(new CollectionView
+                Put(new CollectionView
                 {
                     HeightRequest = most,
-                    ItemsSource = Enumerable.Range(0, options.Count).ToList(),
+                    ItemsSource = Enumerable.Range(0, choices.Count).ToList(),
                     ItemTemplate = new DataTemplate(() =>
                     {
                         var host = new ContentView();
                         host.BindingContextChanged += (_, _) => host.Content = host.BindingContext is int i ? Row(i) : null;
                         return host;
                     })
-                });
+                }, reach);
             }
             else
             {
                 var list = new VerticalStackLayout();
-                for (var i = 0; i < options.Count; i++)
+                for (var i = 0; i < choices.Count; i++)
                     list.Add(Row(i));
-                content.Add(new ScrollView { Content = list, MaximumHeightRequest = most });
+                Put(new ScrollView { Content = list, MaximumHeightRequest = most }, reach);
             }
         }
 
-        var buttons = new Grid { ColumnSpacing = Size("space", "sp-2") };
+        var buttons = new Grid { ColumnSpacing = Space("sp-2") };
         var labels = new List<(string Text, bool Primary)>();
         if (secondary is not null)
             labels.Add((secondary, false));
@@ -249,35 +260,25 @@ public static class BottomSheet
             buttons.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
             var button = new Pressable(() => Close(isPrimary ? Accepted : Cancelled))
             {
-                MinimumHeightRequest = Size("size", "h-primary"),
-                StrokeThickness = isPrimary ? 0 : 2,
-                Stroke = new SolidColorBrush(ink),
-                StrokeShape = new RoundRectangle { CornerRadius = Size("radius", "r-1") },
-                BackgroundColor = isPrimary ? ThemeService.Res("Accent") : paper,
-                Content = new Label
-                {
-                    Text = text,
-                    FontFamily = "FigtreeBold",
-                    FontSize = Font("FontTitle"),
-                    TextColor = isPrimary ? ThemeService.Res("OnAccent") : ink,
-                    HorizontalTextAlignment = TextAlignment.Center,
-                    VerticalTextAlignment = TextAlignment.Center
-                }
+                Style = Look(isPrimary ? "AccentButton" : "StandardButton"),
+                Content = new Label { Text = text, Style = Look(isPrimary ? "AccentButtonText" : "ButtonText") }
             };
             SemanticProperties.SetDescription(button, text);
             buttons.Add(button, i, 0);
         }
-        content.Add(buttons);
+        Put(buttons, edge);
 
+        var corner = ThemeCatalog.Token("radius", "r-2");
         panel = new Border
         {
             VerticalOptions = LayoutOptions.End,
-            StrokeThickness = 0,
-            BackgroundColor = paper,
-            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(Size("radius", "r-2"), Size("radius", "r-2"), 0, 0) },
-            Content = new VerticalStackLayout { Children = { new BoxView { HeightRequest = 2, Color = ink }, content } },
+            StrokeThickness = theme.IsHighContrast ? 1 : 0,
+            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(corner, corner, 0, 0) },
+            Content = content,
             TranslationY = 400
         };
+        panel.SetDynamicResource(Border.StrokeProperty, "LineBrush");
+        panel.SetDynamicResource(VisualElement.BackgroundColorProperty, "Card");
 
         overlay = new Grid { ZIndex = 1000 };
         overlay.Add(scrim);
@@ -289,7 +290,7 @@ public static class BottomSheet
         Open[page] = () => _ = Close(Cancelled);
         onOpen?.Invoke(() => _ = Close(Accepted));
 
-        await Task.WhenAll(scrim.FadeToAsync(targetScrim, 160), panel.TranslateToAsync(0, 0, 200, Easing.CubicOut));
+        await Task.WhenAll(scrim.FadeToAsync(targetScrim, Motion.Normal), panel.TranslateToAsync(0, 0, Motion.Normal, Motion.Curve));
         return await done.Task;
     }
 }
