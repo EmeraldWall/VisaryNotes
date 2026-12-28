@@ -40,6 +40,6 @@ The app has nothing that treats children differently, and collects nothing from 
 
 ## Changes and questions
 
-If this page changes, the new version comes with an update of the app. Questions and problems can be raised at [github.com/EmeraldWall/VisaryNotes](https://github.com/EmeraldWall/VisaryNotes/issues).
+If this page changes, the new version comes with an update of the app. Questions and problems can be raised at [github.com/vishvplus/VisaryNotes](https://github.com/vishvplus/VisaryNotes/issues).
 
 Last changed on 26 December 2026.

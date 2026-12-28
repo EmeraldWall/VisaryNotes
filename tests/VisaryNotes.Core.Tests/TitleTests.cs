@@ -33,6 +33,11 @@ public class TitleTests
     public void A_note_can_be_shown_without_its_title(string text, string expected) => Assert.Equal(expected, MarkdownRenderer.WithoutTitle(text));
 
     [Theory]
+    [InlineData("- [ ] Ask the office (@2026-12-28 11:51)", "- [ ] Ask the office")]
+    [InlineData("Write to a@b.in (soon)", "Write to a@b.in (soon)")]
+    public void A_line_can_be_shown_without_its_reminder(string line, string expected) => Assert.Equal(expected, NoteTasks.WithoutTimes(line));
+
+    [Theory]
     [InlineData(10, "1 KB")]
     [InlineData(340 * 1024, "340 KB")]
     [InlineData(2202010, "2.1 MB")]

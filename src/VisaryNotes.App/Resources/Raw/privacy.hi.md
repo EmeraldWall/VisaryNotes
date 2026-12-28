@@ -40,6 +40,6 @@ VisaryNotes को VISHVPlus ने बनाया है। यह पेज �
 
 ## बदलाव और सवाल
 
-यह पेज बदला तो नया पेज ऐप के अपडेट के साथ आएगा। सवाल और समस्याएँ [github.com/EmeraldWall/VisaryNotes](https://github.com/EmeraldWall/VisaryNotes/issues) पर लिखी जा सकती हैं।
+यह पेज बदला तो नया पेज ऐप के अपडेट के साथ आएगा। सवाल और समस्याएँ [github.com/vishvplus/VisaryNotes](https://github.com/vishvplus/VisaryNotes/issues) पर लिखी जा सकती हैं।
 
 आख़िरी बदलाव 26 दिसंबर 2026 को।

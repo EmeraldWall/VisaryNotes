@@ -514,8 +514,10 @@
       if (window.scrollY < 40) return;
       var y = topInset(), all = document.querySelectorAll('.reading p,.reading li,.reading h1,.reading h2,.reading h3');
       for (var i = 0; i < all.length; i++) {
-        var top = all[i].getBoundingClientRect().top;
+        var box = all[i].getBoundingClientRect(), top = box.top;
         if (top > window.innerHeight * 0.6) break;
+        // A heading cut by the top bar comes down into view whole.
+        if (/^H/.test(all[i].tagName) && top < y && box.bottom > y) { window.scrollBy(0, top - y - 8); top = y; }
         if (top < y || !all[i].textContent.trim()) continue;
         var place = all[i];
         place.classList.add('vn-place');

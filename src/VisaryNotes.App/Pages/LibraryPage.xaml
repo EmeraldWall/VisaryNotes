@@ -38,7 +38,7 @@
                                     <Label x:Name="ContinueTitle" Style="{StaticResource Strong}" />
                                     <Label x:Name="ContinueNote" Style="{StaticResource Second}" />
                                     <!-- How far the reader is, as one stroke of the accent on a thin track. -->
-                                    <Grid x:Name="ContinueTrack" HeightRequest="{StaticResource PillMark}" BackgroundColor="{DynamicResource Hair}">
+                                    <Grid x:Name="ContinueTrack" HeightRequest="{StaticResource PillMark}" BackgroundColor="{DynamicResource Track}">
                                         <BoxView x:Name="ContinueBar" Color="{DynamicResource Accent}" />
                                     </Grid>
                                 </VerticalStackLayout>
