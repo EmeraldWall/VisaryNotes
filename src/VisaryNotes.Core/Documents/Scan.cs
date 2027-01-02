@@ -219,3 +219,14 @@ public static class Scan
         return (int)(Math.Clamp(v, 0, 1) * 255);
     }
 }
+
+/// <summary>How a scanned page comes out.</summary>
+public enum ScanLook
+{
+    /// <summary>Black on white, like a photocopy. The smallest file.</summary>
+    Paper,
+    /// <summary>White paper with the colours of stamps and pictures kept.</summary>
+    Colour,
+    /// <summary>As the camera saw it.</summary>
+    Photo
+}

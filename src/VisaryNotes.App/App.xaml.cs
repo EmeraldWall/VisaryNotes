@@ -82,6 +82,13 @@ public partial class App : Application
             _ = Notice.ShowAsync(page, N(result.Added.Count, "1 file added to your Library", "{0} files added to your Library"), above: (page as LibraryPage)?.NoticeAnchor);
     }
 
+    /// <summary>Shows a file that was just made, with the Library behind it.</summary>
+    public static async Task OpenMadeAsync(DocumentEntry entry)
+    {
+        await GoHomeAsync();
+        await Shell.Current.GoToAsync($"reader?doc={entry.Id}");
+    }
+
     /// <summary>Back to the Library, so files opened one after another from a chat do not pile up behind each other.</summary>
     private static async Task GoHomeAsync()
     {

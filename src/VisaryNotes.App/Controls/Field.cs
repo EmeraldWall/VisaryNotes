@@ -21,7 +21,7 @@ public sealed class Field : Border
     protected override void OnPropertyChanged(string? propertyName = null)
     {
         base.OnPropertyChanged(propertyName);
-        if (propertyName != nameof(Content) || Content is not Entry entry)
+        if (propertyName != nameof(Content) || Content is not InputView entry)
             return;
         Content = null;
         entry.Margin = (Thickness)Application.Current!.Resources["InsetButtonSmall"];

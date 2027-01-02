@@ -14,8 +14,8 @@
 
 		<ApplicationTitle>VisaryNotes</ApplicationTitle>
 		<ApplicationId>com.vishvplus.visarynotes</ApplicationId>
-		<ApplicationDisplayVersion>0.4.0</ApplicationDisplayVersion>
-		<ApplicationVersion>15</ApplicationVersion>
+		<ApplicationDisplayVersion>0.5.0</ApplicationDisplayVersion>
+		<ApplicationVersion>16</ApplicationVersion>
 
 		<!-- Android 12 and newer. -->
 		<SupportedOSPlatformVersion>31.0</SupportedOSPlatformVersion>

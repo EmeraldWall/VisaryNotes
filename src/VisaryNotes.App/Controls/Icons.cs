@@ -7,9 +7,22 @@ namespace VisaryNotes.App.Controls;
 public static class Icons
 {
     public const string Alarm = "\U0000F2E2";
+    public const string AddFile = "\U0000E4DC";
     public const string Back = "\U0000F15C";
     public const string Bold = "\U0000F7A5";
     public const string Bullets = "\U0000ECDA";
+    public const string Camera = "\U0000F255";
+    public const string Crop = "\U0000F331";
+    public const string Draw = "\U0000F4A8";
+    public const string Pages = "\U0000E521";
+    public const string Pictures = "\U0000E726";
+    public const string Print = "\U0000F62B";
+    public const string Scan = "\U0000EA57";
+    public const string Sign = "\U0000F6DD";
+    public const string Text = "\U0000ED64";
+    public const string Turn = "\U0000F186";
+    public const string Move = "\U0000E4E7";
+    public const string Look = "\U0000EE38";
     public const string Calendar = "\U0000E24F";
     public const string BoxOff = "\U0000F292";
     public const string BoxOn = "\U0000F28E";

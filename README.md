@@ -1,6 +1,6 @@
 # VisaryNotes
 
-VisaryNotes is an Android app for reading the files people send you.
+VisaryNotes is an Android app for reading, signing and correcting the files people send you.
 
 Someone sends you a circular, a marksheet or a set of lecture slides in a chat. You read it once, and a week later you are scrolling through old messages to find it again. If you open the file in VisaryNotes, it stays in the app, even if the chat is deleted.
 
@@ -30,6 +30,20 @@ You can also write notes and checklists of your own. Give a task a time and your
 
 Notes can be shared as a Word file, plain text, Markdown or a web page.
 
+## Signing and changing files
+
+On a PDF you can put your signature, a tick, the date or any text, or draw with your finger. You can also turn, move, delete and extract its pages, and join several PDFs into one.
+
+In a Word file you can change the words, and in an Excel file the cells. Totals and most other formulas are worked out again straight away. If one needs Excel for that, the app tells you.
+
+The file you were sent is never changed. Your version is saved next to it as a copy.
+
+## Scanning and printing
+
+Take photos of paper and VisaryNotes makes a PDF of them. It finds the edges of the sheet, pulls it straight and makes the paper white. You can correct the corners yourself.
+
+Documents can be printed, or saved as PDF, from the same menu.
+
 ## Your files stay on your phone
 
 VisaryNotes has no account and no ads, and it does not track you. It does not have permission to use the internet, so it cannot upload anything. You can check this on the app's permissions page in your phone's settings.
@@ -38,9 +52,9 @@ This also means nobody else keeps a copy. Save a backup from Settings now and th
 
 ## What it cannot do
 
-- It does not edit Word, Excel, PowerPoint or PDF files. You can read them, mark them and write notes about them.
+- It does not edit PowerPoint files, or the text that is already in a PDF. In Word and Excel files it changes words and cells, but not pictures, charts or the layout.
 - It cannot search or select text in a scanned PDF, because a scan is only a picture of the page.
-- It opens a PDF that has a password if you know the password. It cannot open Word, Excel or PowerPoint files that have one.
+- It opens files that have a password if you know the password, but it cannot change them.
 - It does not sync between phones.
 
 ## What you need

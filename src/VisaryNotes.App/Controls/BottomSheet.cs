@@ -77,6 +77,32 @@ public static class BottomSheet
         return result == Accepted && !string.IsNullOrEmpty(text) ? text : null;
     }
 
+    /// <summary>
+    /// A longer text to change, with other things that can be done with it listed below the field. Returns the text as
+    /// it stands and the option chosen, -1 for the main button. Null when cancelled.
+    /// </summary>
+    public static async Task<(string Text, int Option)?> WriteAsync(ContentPage page, string title, string initial, string accept, string placeholder = "",
+        string? message = null, params (string Icon, string Label)[] options)
+    {
+        var editor = new Editor { Text = initial, Placeholder = placeholder, AutoSize = EditorAutoSizeOption.TextChanges, MaximumHeightRequest = Math.Max(120, page.Height * 0.25) };
+        SemanticProperties.SetDescription(editor, title);
+        editor.Loaded += (_, _) =>
+        {
+            editor.Focus();
+            editor.CursorPosition = editor.Text?.Length ?? 0;
+        };
+        var result = await ShowAsync(page, title, message, options.Select(o => new Choice(o.Label, o.Icon)).ToList(), accept, T("Cancel"), new Field { Content = editor });
+        editor.PutAway();
+        return result == Cancelled ? null : (editor.Text ?? "", result == Accepted ? -1 : result);
+    }
+
+    /// <summary>A place to sign with the finger. Returns the signature as a mark for a page, or null.</summary>
+    public static async Task<string?> SignAsync(ContentPage page)
+    {
+        var pad = new SignaturePad();
+        return await ShowAsync(page, T("Your signature"), T("Sign with your finger. It is kept on this phone to use again."), [], T("Use"), T("Cancel"), pad) == Accepted ? pad.Mark : null;
+    }
+
     /// <summary>The answer from <see cref="PickReminderAsync"/>: a time, or none to remove the reminder.</summary>
     public sealed record ReminderChoice(DateTime? At);
 

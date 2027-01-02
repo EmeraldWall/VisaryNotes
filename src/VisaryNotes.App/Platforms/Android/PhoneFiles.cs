@@ -18,14 +18,14 @@ public static class PhoneFiles
     /// <summary>Lets the user choose where to save. Null when they went back.</summary>
     public static async Task<Stream?> CreateAsync(string name, string mimeType)
     {
-        var chosen = await AskAsync(new Intent(Intent.ActionCreateDocument).SetType(mimeType)!.PutExtra(Intent.ExtraTitle, name)!);
+        var chosen = await AskAsync(new Intent(Intent.ActionCreateDocument).AddCategory(Intent.CategoryOpenable)!.SetType(mimeType)!.PutExtra(Intent.ExtraTitle, name)!);
         return chosen?.Data is { } uri ? Platform.AppContext.ContentResolver!.OpenOutputStream(uri, "wt") : null;
     }
 
     /// <summary>Lets the user choose files of the given types. Empty when they went back.</summary>
     public static async Task<IReadOnlyList<IncomingFile>> OpenAsync(string[] mimeTypes, bool several)
     {
-        var chosen = await AskAsync(new Intent(Intent.ActionOpenDocument).SetType("*/*")!
+        var chosen = await AskAsync(new Intent(Intent.ActionOpenDocument).AddCategory(Intent.CategoryOpenable)!.SetType("*/*")!
             .PutExtra(Intent.ExtraMimeTypes, mimeTypes)!.PutExtra(Intent.ExtraAllowMultiple, several)!);
         var uris = InClip(chosen);
         if (uris.Count == 0 && chosen?.Data is { } single)
@@ -50,6 +50,32 @@ public static class PhoneFiles
         choose.AddFlags(ActivityFlags.GrantReadUriPermission);
         if (Platform.CurrentActivity is { } activity)
             activity.StartActivity(choose);
+    }
+
+    /// <summary>
+    /// Takes a photo with the phone's own camera app, so this app needs no permission for the camera. False when the
+    /// user went back or the phone has no camera app.
+    /// </summary>
+    public static async Task<bool> PhotographAsync(string path)
+    {
+        var context = Platform.AppContext;
+        File.Create(path).Dispose();
+        var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(context, context.PackageName + ".fileProvider", new Java.IO.File(path))!;
+        var take = new Intent(MediaStore.ActionImageCapture).PutExtra(MediaStore.ExtraOutput, uri)!;
+        take.ClipData = ClipData.NewRawUri("", uri);
+        take.AddFlags(ActivityFlags.GrantWriteUriPermission | ActivityFlags.GrantReadUriPermission);
+        try
+        {
+            var done = await AskAsync(take) is not null && new FileInfo(path).Length > 0;
+            if (!done)
+                File.Delete(path);
+            return done;
+        }
+        catch (ActivityNotFoundException)
+        {
+            File.Delete(path);
+            return false;
+        }
     }
 
     public static List<Uri> InClip(Intent? intent)
@@ -89,13 +115,13 @@ public static class PhoneFiles
             return null;
         _waiting?.TrySetResult(null);
         var waiting = _waiting = new TaskCompletionSource<Intent?>();
-        activity.StartActivityForResult(intent.AddCategory(Intent.CategoryOpenable), Request);
+        activity.StartActivityForResult(intent, Request);
         return await waiting.Task;
     }
 
     internal static void OnResult(int request, Result result, Intent? data)
     {
         if (request == Request)
-            _waiting?.TrySetResult(result == Result.Ok ? data : null);
+            _waiting?.TrySetResult(result == Result.Ok ? data ?? new Intent() : null);
     }
 }

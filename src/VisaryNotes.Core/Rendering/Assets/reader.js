@@ -247,6 +247,197 @@
     editAt(e);
   }, true);
 
+  // Signing and writing on a PDF. Every mark is kept as data in fractions of its page (PageStamps.cs says what is in
+  // it), so it means the same place on the screen and in the file. The app keeps the history and saves.
+  var stamps = [], marking = false, pen = null, chosen = -1, deskZoom = 1;
+  var INKS = ['1A3E8C', '111111', 'C0261C'];
+  // A page's place on the screen. Older WebViews give places inside a zoomed page in its own pixels.
+  function pageBox(page) {
+    var r = page.getBoundingClientRect(), k = parseFloat(page.getAttribute('data-w')) * 96 / 25.4 * deskZoom / (r.width || 1);
+    return { left: r.left * k, top: r.top * k, width: r.width * k, height: r.height * k };
+  }
+  function shapeOf(page) { return parseFloat(page.getAttribute('data-w')) / parseFloat(page.getAttribute('data-h')); }
+  function svgOf(s, page) {
+    var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), wide = s.w / s.h * shapeOf(page) * 100;
+    svg.setAttribute('viewBox', '0 0 ' + wide.toFixed(3) + ' 100');
+    function at(v, i) { return (v * (i % 2 ? 100 : wide)).toFixed(3); }
+    var path = document.createElementNS(ns, 'path');
+    if (s.t === 'ink') {
+      path.setAttribute('d', s.l.map(function (l) {
+        function x(i) { return l[Math.max(0, Math.min(l.length / 2 - 1, i)) * 2]; }
+        function y(i) { return l[Math.max(0, Math.min(l.length / 2 - 1, i)) * 2 + 1]; }
+        var d = 'M' + at(l[0], 0) + ' ' + at(l[1], 1), n = l.length / 2;
+        if (n === 1) d += 'l0.01 0';
+        for (var i = 0; i < n - 1; i++)
+          d += 'C' + [x(i) + (x(i + 1) - x(i - 1)) / 6, y(i) + (y(i + 1) - y(i - 1)) / 6, x(i + 1) - (x(i + 2) - x(i)) / 6, y(i + 1) - (y(i + 2) - y(i)) / 6, x(i + 1), y(i + 1)].map(at).join(' ');
+        return d;
+      }).join(''));
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', '#' + s.c);
+      path.setAttribute('stroke-width', s.k * shapeOf(page) / s.h * 100);
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+    } else {
+      path.setAttribute('d', s.d.map(function (m) { return m[0] + m.slice(1).map(at).join(' '); }).join(''));
+      path.setAttribute('fill', '#' + s.c);
+    }
+    svg.appendChild(path);
+    return svg;
+  }
+  function drawStamps(n) {
+    var page = pageElement(n);
+    if (!page) return;
+    var layer = page.querySelector('.stamps');
+    if (!layer) { layer = document.createElement('div'); layer.className = 'stamps no-index'; page.appendChild(layer); }
+    layer.textContent = '';
+    stamps.forEach(function (s, i) {
+      if (s.p !== n) return;
+      var box = document.createElement('div');
+      box.className = 'stamp' + (i === chosen ? ' chosen' : '');
+      box.setAttribute('data-i', i);
+      box.style.left = s.x * 100 + '%'; box.style.top = s.y * 100 + '%';
+      if (s.t === 'text') {
+        box.className += ' words';
+        box.textContent = s.v;
+        box.style.color = '#' + s.c;
+        box.style.fontSize = s.s * parseFloat(page.getAttribute('data-w')) * 96 / 25.4 + 'px';
+      } else {
+        box.style.width = s.w * 100 + '%'; box.style.height = s.h * 100 + '%';
+        box.appendChild(svgOf(s, page));
+      }
+      if (i === chosen) ['size', 'ink', 'off'].forEach(function (what) {
+        var b = document.createElement('button');
+        b.className = what;
+        b.setAttribute('aria-label', (config.words || {})[what] || what);
+        if (what === 'ink') b.style.setProperty('--dot', '#' + INKS[(INKS.indexOf(s.c) + 1) % INKS.length]);
+        box.appendChild(b);
+      });
+      layer.appendChild(box);
+    });
+  }
+  function choose(i) {
+    var before = chosen;
+    chosen = i;
+    if (before >= 0 && stamps[before]) drawStamps(stamps[before].p);
+    if (i >= 0) drawStamps(stamps[i].p);
+  }
+  window.vnMarking = function (on) {
+    marking = on; chosen = -1; pen = null;
+    document.documentElement.classList.toggle('marking', on);
+    document.documentElement.classList.remove('drawing');
+    window.getSelection().removeAllRanges();
+    if (!on) window.vnSetStamps([]);
+  };
+  window.vnDraw = function (on) {
+    pen = on ? { c: INKS[0] } : null;
+    choose(-1);
+    document.documentElement.classList.toggle('drawing', on);
+  };
+  window.vnStamps = function () { return JSON.stringify(stamps); };
+  window.vnSetStamps = function (list) {
+    var old = stamps;
+    stamps = list; chosen = -1;
+    old.concat(list).map(function (s) { return s.p; }).filter(function (p, i, all) { return all.indexOf(p) === i; }).forEach(drawStamps);
+  };
+  // A new mark lands in the middle of what is in sight, on the page that is there. a: its width for a height of 1.
+  window.vnStampAdd = function (s) {
+    var mid = window.innerHeight * 0.45, page = pages[0];
+    pages.forEach(function (p) { if (pageBox(p).top < mid) page = p; });
+    var box = pageBox(page), fit = Math.min(1, window.innerWidth / box.width);
+    s.p = +page.getAttribute('data-page');
+    s.c = s.c || INKS[0];
+    if (s.t === 'text') { s.s *= fit; s.w = 0.02; s.h = s.s * 1.25 * shapeOf(page); }
+    else { s.w *= fit; if (s.k) s.k *= fit; s.h = s.w / s.a * shapeOf(page); }
+    delete s.a;
+    s.x = Math.max(0, Math.min(1 - s.w, (window.innerWidth / 2 - box.left) / box.width - s.w / 2));
+    s.y = Math.max(0, Math.min(1 - s.h, (mid - box.top) / box.height - s.h / 2));
+    stamps.push(s);
+    choose(stamps.length - 1);
+    if (s.t === 'text') {
+      var words = page.querySelector('.stamp.chosen'), wide = words.offsetWidth / page.offsetWidth, high = words.offsetHeight / page.offsetHeight;
+      s.x = Math.max(0, Math.min(1 - wide, s.x - wide / 2));
+      s.y = Math.max(0, Math.min(1 - high, s.y));
+      drawStamps(s.p);
+    }
+    send('stamped');
+  };
+  var hold = null;
+  document.addEventListener('pointerdown', function (e) {
+    if (!marking || hold || !e.isPrimary) return;
+    // The browser moves a touch to a button near it. What lies exactly below the finger counts here, so that a small
+    // mark between its buttons can still be taken hold of.
+    var below = document.elementFromPoint(e.clientX, e.clientY) || e.target, page = below.closest('.pdf-page');
+    if (pen && page) {
+      var b = pageBox(page), live = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      live.setAttribute('class', 'live');
+      live.setAttribute('viewBox', '0 0 ' + b.width + ' ' + b.height);
+      live.innerHTML = '<polyline fill="none" stroke="#' + pen.c + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+      page.appendChild(live);
+      hold = { pen: true, page: page, box: b, live: live, points: [e.clientX - b.left, e.clientY - b.top] };
+      return;
+    }
+    var box = below.closest('.stamp');
+    if (!box) { hold = null; return; }
+    var i = +box.getAttribute('data-i'), s = stamps[i], name = below.tagName === 'BUTTON' ? below.className : '';
+    if (name === 'off') { stamps.splice(i, 1); chosen = -1; drawStamps(s.p); send('stamped'); return; }
+    if (name === 'ink') { s.c = INKS[(INKS.indexOf(s.c) + 1) % INKS.length]; drawStamps(s.p); send('stamped'); return; }
+    if (i !== chosen) choose(i);
+    page = pageElement(s.p);
+    var own = page.querySelector('.stamp[data-i="' + i + '"]');
+    hold = { stamp: s, size: name === 'size', box: pageBox(page), x: e.clientX, y: e.clientY, was: JSON.parse(JSON.stringify(s)),
+      w: own.offsetWidth / page.offsetWidth, h: own.offsetHeight / page.offsetHeight };
+  }, true);
+  document.addEventListener('pointermove', function (e) {
+    if (!hold || !e.isPrimary) return;
+    if (hold.pen) {
+      var p = hold.points, x = e.clientX - hold.box.left, y = e.clientY - hold.box.top;
+      if (Math.abs(x - p[p.length - 2]) + Math.abs(y - p[p.length - 1]) < 1.5) return;
+      p.push(x, y);
+      hold.live.firstChild.setAttribute('points', p.join(' '));
+      return;
+    }
+    var s = hold.stamp, was = hold.was, dx = (e.clientX - hold.x) / hold.box.width, dy = (e.clientY - hold.y) / hold.box.height;
+    hold.moved = hold.moved || Math.abs(e.clientX - hold.x) + Math.abs(e.clientY - hold.y) > 3;
+    if (hold.size) {
+      var k = Math.max(0.15, Math.min((1 - was.x) / hold.w, (1 - was.y) / hold.h, Math.max(1 + dx / hold.w, 1 + dy / hold.h)));
+      if (s.t === 'text') s.s = was.s * k; else { s.w = was.w * k; s.h = was.h * k; if (was.k) s.k = was.k * k; }
+    } else {
+      s.x = Math.max(0, Math.min(1 - hold.w, was.x + dx));
+      s.y = Math.max(0, Math.min(1 - hold.h, was.y + dy));
+    }
+    var el = pageElement(s.p).querySelector('.stamp.chosen');
+    el.style.left = s.x * 100 + '%'; el.style.top = s.y * 100 + '%';
+    if (s.t === 'text') el.style.fontSize = s.s * parseFloat(pageElement(s.p).getAttribute('data-w')) * 96 / 25.4 + 'px';
+    else { el.style.width = s.w * 100 + '%'; el.style.height = s.h * 100 + '%'; }
+  }, true);
+  function letGo() {
+    var h = hold;
+    hold = null;
+    if (!h) return;
+    if (!h.pen) { if (h.moved) send('stamped'); return; }
+    h.live.remove();
+    var l = 1, t = 1, r = 0, b = 0, i, fx = [], k = 2.2 / h.box.width, wide = shapeOf(h.page);
+    for (i = 0; i < h.points.length; i += 2) {
+      var x = h.points[i] / h.box.width, y = h.points[i + 1] / h.box.height;
+      fx.push(x, y);
+      l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
+    }
+    // Room for the thickness of the line, so that a straight one can be taken hold of as well.
+    l -= k * 2; r += k * 2; t -= k * 2 * wide; b += k * 2 * wide;
+    for (i = 0; i < fx.length; i += 2) { fx[i] = +((fx[i] - l) / (r - l)).toFixed(4); fx[i + 1] = +((fx[i + 1] - t) / (b - t)).toFixed(4); }
+    stamps.push({ p: +h.page.getAttribute('data-page'), t: 'ink', c: pen ? pen.c : INKS[0], x: l, y: t, w: r - l, h: b - t, k: k, l: [fx] });
+    drawStamps(+h.page.getAttribute('data-page'));
+    send('stamped');
+  }
+  document.addEventListener('pointerup', letGo, true);
+  document.addEventListener('pointercancel', function () { if (hold && hold.pen) { hold.live.remove(); hold = null; } else letGo(); }, true);
+  document.addEventListener('click', function (e) {
+    if (!marking) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!pen && !e.target.closest('.stamp')) choose(-1);
+  }, true);
+
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.target.closest('a,input,button')) return;
     if (window.getSelection().toString()) return;
@@ -488,7 +679,10 @@
     var w = document.documentElement.clientWidth || window.innerWidth;
     if (!w) { setTimeout(fit, 100); return; }
     var pagePx = parseFloat(desk.getAttribute('data-page-width-mm')) * 96 / 25.4;
-    if (pagePx) desk.style.zoom = Math.min(1, (w - 16) / pagePx);
+    if (!pagePx) return;
+    desk.style.zoom = deskZoom = Math.min(1, (w - 16) / pagePx);
+    // What is pressed on a page keeps its size on the screen.
+    document.documentElement.style.setProperty('--un', 1 / deskZoom);
   }
   // The app reports, in dp, how much of the page its bars cover, so text at rest sits clear of them. The values are
   // scaled by the ratio of CSS pixels to dp in case the WebView ever zooms the page.

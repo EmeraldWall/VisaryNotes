@@ -43,6 +43,8 @@ public static class MauiProgram
         builder.Services.AddTransient<LibraryPage>();
         builder.Services.AddTransient<ReaderPage>();
         builder.Services.AddTransient<EditorPage>();
+        builder.Services.AddTransient<PagesPage>();
+        builder.Services.AddTransient<ScanPage>();
         builder.Services.AddTransient<SettingsPage>();
         builder.Services.AddTransient<AboutPage>();
 

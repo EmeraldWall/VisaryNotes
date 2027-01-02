@@ -172,4 +172,12 @@ public class ReaderInsetTests
         Assert.DoesNotContain("vn-menu", html);
         Assert.DoesNotContain("selectionchange", html);
     }
+
+    [Fact]
+    public void A_reminder_is_written_as_people_say_it()
+    {
+        var text = DocxReader.Read(new MemoryStream(DocxWriter.FromMarkdown("- [ ] Call Sam (@2026-12-28 11:51)", "x", (at, _) => at.ToString("d MMM"))), "x.docx").PlainText();
+        Assert.Contains("Call Sam (28 Dec)", text);
+        Assert.DoesNotContain("@", text);
+    }
 }

@@ -42,6 +42,14 @@ public static class PdfOrganizer
         return pdf;
     }
 
+    /// <summary>How many pages a file has that may be changed.</summary>
+    /// <exception cref="EditRefusedException">The file is protected, or too damaged to change.</exception>
+    public static int PagesOf(byte[] file)
+    {
+        using var pdf = Open(file);
+        return pdf.NumberOfPages;
+    }
+
     public static byte[] Build(IReadOnlyList<byte[]> files, IReadOnlyList<PdfPagePick> pages)
     {
         var open = files.Select(Open).ToList();

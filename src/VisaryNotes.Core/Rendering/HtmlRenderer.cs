@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using VisaryNotes.Core.Documents;
 using VisaryNotes.Core.Theming;
+using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Rendering;
 
@@ -79,7 +80,7 @@ public static class HtmlRenderer
 
     /// <summary>Wraps already rendered HTML (for example Markdown from Markdig) in the themed reader page.</summary>
     public static string Page(string bodyHtml, ViewMode mode, ReaderSettings settings, PageSetup? page = null,
-        IReadOnlyCollection<HighlightMark>? highlights = null, IEnumerable<string>? notes = null, string? paged = null)
+        IReadOnlyCollection<HighlightMark>? highlights = null, IEnumerable<string>? notes = null, string? paged = null, string? paper = null)
     {
         var t = settings.Theme;
         var css = new StringBuilder();
@@ -100,10 +101,10 @@ public static class HtmlRenderer
         css.Append("::highlight(vn-find-now){background-color:").Append(t.Accent).Append(";color:").Append(t.OnAccent).Append('}');
 
         var sb = new StringBuilder();
-        sb.Append("<!doctype html><html").Append(bodyHtml.StartsWith("<div class=\"desk\"", StringComparison.Ordinal) ? " class=\"on-desk\"" : "").Append("><head><meta charset=\"utf-8\">");
+        sb.Append("<!doctype html><html").Append(paper is not null ? " class=\"print\"" : bodyHtml.StartsWith("<div class=\"desk\"", StringComparison.Ordinal) ? " class=\"on-desk\"" : "").Append("><head><meta charset=\"utf-8\">");
         // Pinch zoom is allowed in both views (the WebView turns it on in WebFiles), never below 100 percent.
         sb.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=5, user-scalable=yes\">");
-        sb.Append("<style>").Append(css).Append("</style></head><body class=\"").Append(mode == ViewMode.Reading ? "mode-reading" : "mode-original").Append("\">");
+        sb.Append("<style>").Append(css).Append(paper).Append("</style></head><body class=\"").Append(mode == ViewMode.Reading ? "mode-reading" : "mode-original").Append("\">");
         sb.Append(bodyHtml);
         var noteList = notes?.ToList() ?? [];
         if (noteList.Count > 0)
@@ -112,11 +113,15 @@ public static class HtmlRenderer
             sb.Append(Esc(string.Join(". ", noteList)));
             sb.Append("</p>");
         }
+        // A page on its way to the printer needs no script.
+        if (paper is not null)
+            return sb.Append("</body></html>").ToString();
         sb.Append("<script>window.vnConfig=").Append(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["highlights"] = Marks(highlights ?? []),
             ["taskBoxes"] = settings.TaskBoxes,
-            ["paged"] = paged
+            ["paged"] = paged,
+            ["words"] = new Dictionary<string, string> { ["size"] = T("Change size"), ["ink"] = T("Change colour"), ["off"] = T("Remove") }
         })).Append(';').Append(BridgeJs).Append("</script>");
         sb.Append("</body></html>");
         return sb.ToString();
@@ -169,6 +174,45 @@ public static class HtmlRenderer
     /// <summary>The frame of a workbook, filled in with rows as the reader moves.</summary>
     public static string RenderSheets(Document doc, ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null) =>
         Page(SheetRenderer.Frame(doc, mode), mode, settings, null, highlights, doc.Warnings, "sheet");
+
+    /// <summary>
+    /// The whole document as a page for the printer: with its own paper size and margins, slides one to a sheet, and
+    /// wide tables turned sideways and made to fit. A PDF is not printed from here, as the file itself is its print.
+    /// </summary>
+    public static (string Html, bool Sideways) ForPrint(LoadedDocument opened, Theme light)
+    {
+        var settings = new ReaderSettings(light, 15);
+        string Paper(double w, double h, string margin) => string.Create(CultureInfo.InvariantCulture, $"@page{{size:{w:0.##}mm {h:0.##}mm;margin:{margin}}}");
+        if (opened.Model is not { } doc)
+            return (Page(MarkdownRenderer.ToHtml(opened.Markdown ?? ""), ViewMode.Reading, settings, paper: Paper(210, 297, "18mm")), false);
+        if (opened.IsSheet)
+        {
+            var width = SheetRenderer.PrintWidth(doc);
+            // Millimetres an A4 page has for a table, standing and lying, in the 96 to an inch of the page.
+            var sideways = width > 186 * 96 / 25.4;
+            var zoom = Math.Clamp((sideways ? 273 : 186) * 96 / 25.4 / Math.Max(1, width), 0.4, 1);
+            return (Page(SheetRenderer.Whole(doc, zoom), ViewMode.Original, settings, paper: sideways ? Paper(297, 210, "12mm") : Paper(210, 297, "12mm")), sideways);
+        }
+        if (opened.IsSlides)
+        {
+            var body = new StringBuilder("<div class=\"desk\">");
+            foreach (var s in doc.Slides)
+                body.Append(CultureInfo.InvariantCulture, $"<section class=\"page slide\" style=\"width:{doc.Page.WidthMm:0.##}mm;height:{doc.Page.HeightMm:0.##}mm\"><div class=\"flow-body\">")
+                    .Append(opened.PageHtml(s.Number, ViewMode.Original)).Append("</div></section>");
+            return (Page(body.Append("</div>").ToString(), ViewMode.Original, settings, paper: Paper(doc.Page.WidthMm, doc.Page.HeightMm, "0")), doc.Page.WidthMm > doc.Page.HeightMm);
+        }
+        var p = doc.Page;
+        var plain = doc.Format == DocumentFormat.PlainText;
+        var text = new StringBuilder();
+        if (plain)
+            foreach (var b in doc.Blocks)
+                RenderBlock(b, text, ViewMode.Original, [], 0);
+        else
+            RenderPages(doc, text, []);
+        var margins = string.Create(CultureInfo.InvariantCulture, $"{p.MarginTopMm:0.##}mm {p.MarginRightMm:0.##}mm {p.MarginBottomMm:0.##}mm {p.MarginLeftMm:0.##}mm");
+        // The margins belong to the sheet of paper now, so that the second and later sheets have them too.
+        return (Page(text.ToString(), ViewMode.Original, settings, paper: Paper(p.WidthMm, p.HeightMm, margins) + ".page{width:auto!important;min-height:0!important;padding:0!important}.original-text{padding:0;font-size:10pt}"), p.WidthMm > p.HeightMm);
+    }
 
     /// <summary>The reflowed text of some blocks alone, to fill one page of <see cref="RenderPdf"/>.</summary>
     public static string Fragment(IEnumerable<Block> blocks)

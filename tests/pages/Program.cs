@@ -8,6 +8,8 @@ using VisaryNotes.Core.Theming;
 // PageExport --corpus <folder>             reads every file made by tests/corpus/make.py and checks what is in it
 // PageExport --cells <in> <out> <sheet>!<cell>=<text>...   changes cells, for tests/corpus/calc.py to check
 // PageExport --marks <in> <out>             puts marks at known places on every page, for tests/corpus/marks.py to look for
+// PageExport --stamps <in> <marks.json> <out>   puts on what was marked in the page, for paper.py
+// PageExport --print <out> <file>          writes the page that goes to the printer, for paper.py
 // PageExport --pages <out> <pick>... -- <in>...   makes a PDF of pages: file:page:turn, counted from 0, 1 and in degrees
 // PageExport --damage <folder> <seconds>   reads randomly damaged copies; only a DocumentReadException is allowed
 switch (args[0])
@@ -15,6 +17,11 @@ switch (args[0])
     case "--corpus": return Corpus(args[1]);
     case "--cells": return Cells(args[1], args[2], args[3..]);
     case "--marks": return Marks(args[1], args[2]);
+    case "--stamps": File.WriteAllBytes(args[3], PdfMarker.Apply(File.ReadAllBytes(args[1]), PageStamps.Read(File.ReadAllText(args[2])))); return 0;
+    case "--print":
+        using (var doc = DocumentLoader.Load(File.OpenRead(args[2]), args[2]))
+            File.WriteAllText(args[1], HtmlRenderer.ForPrint(doc, ThemeCatalog.Get("Daylight")).Html);
+        return 0;
     case "--pages": return Pages(args[1], args[2..Array.IndexOf(args, "--")], args[(Array.IndexOf(args, "--") + 1)..]);
     case "--damage": return Damage(args[1], int.Parse(args[2]));
     default: Export(args[0], args[1..]); return 0;

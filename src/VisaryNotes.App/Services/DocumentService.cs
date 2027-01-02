@@ -5,7 +5,7 @@ using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.App.Services;
 
-/// <param name="Password">Set for a protected PDF. It is kept only while the document is open.</param>
+/// <param name="Password">Set for a protected file. It is kept only while the document is open.</param>
 public sealed record OpenedDocument(DocumentEntry Entry, LoadedDocument Document, string? Password);
 
 /// <summary>A file on its way in from another app or the file picker.</summary>
@@ -51,6 +51,8 @@ public sealed class DocumentService
 
     public Task<IReadOnlyList<IncomingFile>> PickAsync() => PickAsync(SupportedTypes, several: true);
 
+    public Task<IReadOnlyList<IncomingFile>> PickAsync(string[] types) => PickAsync(types, several: true);
+
     private static Task<IReadOnlyList<IncomingFile>> PickAsync(string[] types, bool several) =>
 #if ANDROID
         Platforms.Android.PhoneFiles.OpenAsync(types, several);
@@ -84,7 +86,7 @@ public sealed class DocumentService
     /// <summary>What went wrong, in words the reader's own messages use. System errors are not shown as they are.</summary>
     public static string Reason(Exception ex) => ex switch
     {
-        DocumentReadException => ex.Message,
+        DocumentReadException or EditRefusedException => ex.Message,
         IOException when ex.Message.Contains("ENOSPC", StringComparison.Ordinal) => T("There is no space left on this phone."),
         OutOfMemoryException => T("This file is too large to open on a phone."),
         _ => T("The file could not be read. Try saving it to the phone first, then open it from there.")
@@ -106,6 +108,7 @@ public sealed class DocumentService
         catch (PasswordNeededException)
         {
             // Kept like any other; the reader asks for the password.
+            kind = DocumentLoader.Sniff(bytes, DocumentLoader.KindOf(file.Name, file.MimeType));
         }
 
         var hash = Convert.ToHexString(SHA256.HashData(bytes))[..16].ToLowerInvariant();
@@ -148,7 +151,7 @@ public sealed class DocumentService
     }
 
     /// <summary>
-    /// Opens a document from the Library. Null when its file is no longer on the phone. A PDF that needs a password
+    /// Opens a document from the Library. Null when its file is no longer on the phone. A file that needs a password
     /// throws a PasswordNeededException until the right one is given.
     /// </summary>
     public async Task<OpenedDocument?> OpenAsync(int documentId, string? password = null)
@@ -161,8 +164,51 @@ public sealed class DocumentService
         if (entry is null || !File.Exists(entry.Uri))
             return null;
         var doc = await Task.Run(() => Load(entry, password));
+        if (entry.Kind == DocumentKind.Locked)
+            await _repo.SetKindAsync(entry.Id, doc.Kind);
         entry = await _repo.RecordOpenAsync(entry.Uri, entry.DisplayName, entry.Kind, entry.InLibrary);
         return new OpenedDocument(entry, doc, password);
+    }
+
+    // Files made or changed in the app
+
+    /// <summary>
+    /// Keeps a changed document. The file that was received stays as it is: the first change makes a copy of its own
+    /// in the Library, and later ones go into that copy.
+    /// </summary>
+    public async Task<DocumentEntry> SaveEditedAsync(DocumentEntry entry, byte[] bytes)
+    {
+        var name = DocumentLoader.WithExtension(entry.DisplayName, entry.Kind);
+        if (!entry.Edited)
+            return await AddMadeAsync(T("{0} (edited)", Path.GetFileNameWithoutExtension(name)) + Path.GetExtension(name), bytes, entry.Kind, entry.Id);
+        var path = PathFor(bytes, name);
+        if (path == entry.Uri)
+            return entry;
+        await StoreAsync(path, new MemoryStream(bytes));
+        var old = entry.Uri;
+        var saved = await _repo.ReplaceFileAsync(entry.Id, path);
+        File.Delete(old);
+        AfterSaving();
+        return saved;
+    }
+
+    /// <summary>Puts a file made here into the Library.</summary>
+    public async Task<DocumentEntry> AddMadeAsync(string name, byte[] bytes, DocumentKind kind, int? from = null)
+    {
+        var path = PathFor(bytes, name);
+        await StoreAsync(path, new MemoryStream(bytes));
+        var made = await _repo.AddMadeAsync(path, name, kind, from);
+        AfterSaving();
+        return made;
+    }
+
+    private string PathFor(byte[] bytes, string name) =>
+        Path.Combine(_folder, $"{Convert.ToHexString(SHA256.HashData(bytes))[..16].ToLowerInvariant()}-{Shorten(SafeFileName(name, T("Document")))}");
+
+    private void AfterSaving()
+    {
+        RaiseChanged();
+        StartBackgroundWork();
     }
 
     private static LoadedDocument Load(DocumentEntry entry, string? password = null)

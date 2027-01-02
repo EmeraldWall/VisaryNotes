@@ -43,10 +43,36 @@ public static class SheetRenderer
         return sb.Append("</div>").ToString();
     }
 
+    /// <summary>Rows of one sheet that are printed. More would take the phone minutes and a printer hundreds of pages.</summary>
+    private const int MostPrinted = 3000;
+
+    /// <summary>Every sheet with all its rows, for the printer.</summary>
+    /// <param name="zoom">Makes wide tables fit the paper.</param>
+    internal static string Whole(Document doc, double zoom)
+    {
+        var sb = new StringBuilder("<div class=\"book grid\" style=\"width:auto;font-size:15px\">");
+        foreach (var sheet in doc.Sheets.Where(s => s.Rows.Count > 0))
+        {
+            sb.Append("<section class=\"sheet\">");
+            if (doc.Sheets.Count > 1)
+                sb.Append("<h2>").Append(Esc(sheet.Name)).Append("</h2>");
+            sb.Append(CultureInfo.InvariantCulture, $"<div style=\"zoom:{zoom:0.###}\">");
+            Table(sheet, sb, Rows(sheet, FirstRow(sheet), Math.Min(sheet.Rows.Count, MostPrinted), ViewMode.Original));
+            sb.Append("</div>");
+            if (sheet.Rows.Count > MostPrinted)
+                sb.Append("<p class=\"notice cut\">").Append(Esc(T("Only the first {0} rows are printed.", MostPrinted))).Append("</p>");
+            sb.Append("</section>");
+        }
+        return sb.Append("</div>").ToString();
+    }
+
+    /// <summary>The widest table of a workbook in pixels.</summary>
+    internal static double PrintWidth(Document doc) => doc.Sheets.Where(s => s.Rows.Count > 0).Select(s => s.Columns.Sum(c => Width(s, c))).DefaultIfEmpty(0).Max();
+
     /// <summary>The first row below the headings. Rows above a heading, such as a title, are kept above the table.</summary>
     private static int FirstRow(Sheet sheet) => sheet.Header + 1;
 
-    private static void Table(Sheet sheet, StringBuilder sb)
+    private static void Table(Sheet sheet, StringBuilder sb, string rows = "")
     {
         var columns = sheet.Columns;
         var widths = columns.Select(c => Width(sheet, c)).ToList();
@@ -64,7 +90,7 @@ public static class SheetRenderer
             Row(sheet, sheet.Header, columns, sb, "th");
             sb.Append("</thead>");
         }
-        sb.Append("<tbody class=\"rows\"></tbody></table>");
+        sb.Append("<tbody class=\"rows\">").Append(rows).Append("</tbody></table>");
     }
 
     /// <summary>Widths are measured for the usual text size (17 x 0.88) and written in em, so columns grow with the text.</summary>

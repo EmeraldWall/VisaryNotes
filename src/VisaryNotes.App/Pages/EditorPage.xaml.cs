@@ -379,7 +379,7 @@ public partial class EditorPage : ContentPage, IQueryAttributable
         var title = _note.Title.Length > 0 ? _note.Title : T("Note");
         // Word comes first: it is what most people can open.
         await BottomSheet.MenuAsync(this, T("Share as"), null,
-            new SheetOption(Icons.Licence, T("Word (.docx)"), () => Send(".docx", () => Core.Export.DocxWriter.FromMarkdown(_note.Body, title))),
+            new SheetOption(Icons.Licence, T("Word (.docx)"), () => Send(".docx", () => Core.Export.DocxWriter.FromMarkdown(_note.Body, title, BottomSheet.Date))),
             new SheetOption(Icons.Notes, T("Plain text (.txt)"), () => Send(".txt", () => Text(MarkdownRenderer.ToPlainText(_note.Body)))),
             new SheetOption(Icons.Notes, T("Markdown (.md)"), () => Send(".md", () => Text(_note.Body))),
             new SheetOption(Icons.Code, T("Web page (.html)"), () => Send(".html", () => Text(HtmlRenderer.Page(MarkdownRenderer.ToHtml(_note.Body, sayTime: BottomSheet.Date), ViewMode.Reading, new ReaderSettings(ThemeCatalog.Get("Daylight")))))));

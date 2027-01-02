@@ -82,8 +82,13 @@ public sealed class PageBar : Bar
         set => _trailing.Content = value;
     }
 
+    /// <summary>Asked before the page is left with the back button. True when the page deals with it itself.</summary>
+    public Func<bool>? Leaving { get; set; }
+
     private async Task Back()
     {
+        if (Leaving?.Invoke() == true)
+            return;
         for (Element? e = this; e is not null; e = e.Parent)
             if (e is Page page)
             {

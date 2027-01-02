@@ -124,3 +124,41 @@ a{color:var(--accentText)}
 .editing [data-p] { outline: 1px dashed var(--line); outline-offset: 3px; min-height: 1em; }
 .editing [data-p]:active, .editing [data-c]:active { background: var(--fill); }
 .editing p[data-p] { user-select: none; }
+
+/* While a PDF is being signed and written on */
+.stamps{position:absolute;inset:0;pointer-events:none}
+.stamp{position:absolute;pointer-events:auto;touch-action:none;user-select:none}
+.stamp svg,.live{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.live{pointer-events:none}
+.stamp.words{white-space:pre;line-height:1.25;font-family:Helvetica,Arial,sans-serif}
+.stamp::before{content:'';position:absolute;inset:calc(-10px * var(--un,1))}
+.stamp.chosen::before{inset:calc(-6px * var(--un,1));border:calc(1.5px * var(--un,1)) dashed #0b6b4f}
+.stamp button{position:absolute;width:calc(44px * var(--un,1));height:calc(44px * var(--un,1));padding:0;border:0;background:none}
+.stamp button::after{content:'';position:absolute;inset:calc(9px * var(--un,1));border-radius:50%;background:#fff center/60% no-repeat;border:calc(1.5px * var(--un,1)) solid #0b6b4f}
+.stamp .off{right:calc(-35px * var(--un,1));top:calc(-35px * var(--un,1))}
+.stamp .off::after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 1.5l7 7m0-7l-7 7' stroke='%23b3261e' stroke-width='1.6'/%3E%3C/svg%3E")}
+.stamp .size{right:calc(-35px * var(--un,1));bottom:calc(-35px * var(--un,1))}
+.stamp .size::after{background-color:#0b6b4f;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5v-3.5H5M8.5 5v3.5H5M1.5 1.5l7 7' fill='none' stroke='%23fff' stroke-width='1.3'/%3E%3C/svg%3E")}
+.stamp .ink{left:calc(-35px * var(--un,1));top:calc(-35px * var(--un,1))}
+.stamp .ink::after{background:var(--dot);border-color:#fff;box-shadow:0 0 0 calc(1.5px * var(--un,1)) #0b6b4f}
+.marking .pdf-text{pointer-events:none;user-select:none}
+.marking .pdf-page{overflow:visible}
+.drawing .pdf-page{touch-action:none;cursor:crosshair}
+.drawing .stamp{pointer-events:none}
+
+/* On paper: black on white, no bars, and every sheet of paper with its own margins */
+.print,.print body{background:#fff;color:#111}
+.print body{padding:0}
+.print .notice:not(.cut),.print .no-index{display:none}
+.print .desk{display:block;padding:0;zoom:1!important}
+.print .page{display:block;border:0;break-after:page}
+.print .page:last-child{break-after:auto}
+.print .page-footer{display:none}
+.print .reading{max-width:none;padding:0;font-size:11pt;line-height:1.5}
+.print table{break-inside:auto}
+.print tr,.print figure,.print .card{break-inside:avoid}
+.print .sheet+.sheet{break-before:page}
+.print .sheet h2{margin:0 0 8pt;font:600 13pt 'Figtree',sans-serif}
+.print .above{position:static;width:auto;padding:0;margin:0 0 6pt}
+.print .grid th,.print .grid td,.print .grid td:first-child:not([style]){position:static!important;border-color:#999;padding:3pt 5pt}
+.print .grid table{border-top:1px solid #999;border-left:1px solid #999}

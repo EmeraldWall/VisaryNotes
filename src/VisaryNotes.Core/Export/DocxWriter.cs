@@ -6,6 +6,7 @@ using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using VisaryNotes.Core.Data;
 using VisaryNotes.Core.Rendering;
 
 namespace VisaryNotes.Core.Export;
@@ -21,9 +22,14 @@ public static class DocxWriter
     private const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-    public static byte[] FromMarkdown(string markdown, string title)
+    /// <param name="sayTime">Words for a task's reminder time and whether it has an hour. Left out, the time stays as it is written.</param>
+    public static byte[] FromMarkdown(string markdown, string title, Func<DateTime, bool, string>? sayTime = null)
     {
         var doc = Markdown.Parse(markdown, MarkdownRenderer.Pipeline);
+        if (sayTime is not null)
+            foreach (var text in doc.Descendants<TaskList>().SelectMany(t => t.Parent!.OfType<LiteralInline>()).ToList())
+                if (text.Content.ToString() is var all && NoteTasks.FindDue(all) is { } due)
+                    text.ReplaceBy(new LiteralInline($"{all[..due.Start]} ({sayTime(due.Due, due.HasTime)}){all[(due.Start + due.Length)..]}"));
         var w = new Writer();
         foreach (var block in doc)
             w.Block(block, 0, null);

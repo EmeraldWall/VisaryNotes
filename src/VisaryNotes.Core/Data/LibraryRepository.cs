@@ -198,6 +198,41 @@ public sealed class LibraryRepository
         return entry;
     }
 
+    /// <summary>Adds a file that was made in the app. Its name is the user's, so it is never replaced.</summary>
+    /// <param name="from">The document it is a changed copy of. Highlights and the reading position go along.</param>
+    public async Task<DocumentEntry> AddMadeAsync(string uri, string displayName, DocumentKind kind, int? from = null)
+    {
+        var entry = await RecordOpenAsync(uri, displayName, kind, addToLibrary: true).ConfigureAwait(false);
+        (entry.DisplayName, entry.Named, entry.Edited) = (displayName, true, true);
+        var source = from is { } id ? await GetDocumentAsync(id).ConfigureAwait(false) : null;
+        if (source is not null)
+            (entry.Progress, entry.ViewMode) = (source.Progress, source.ViewMode);
+        await _db.UpdateAsync(entry).ConfigureAwait(false);
+        if (source is not null && source.Id != entry.Id)
+            foreach (var h in await _db.Table<Highlight>().Where(h => h.DocumentId == source.Id).ToListAsync().ConfigureAwait(false))
+            {
+                h.DocumentId = entry.Id;
+                await _db.InsertAsync(h).ConfigureAwait(false);
+            }
+        return entry;
+    }
+
+    /// <summary>Gives an edited copy its new file. The text is read again for search.</summary>
+    public async Task<DocumentEntry> ReplaceFileAsync(int documentId, string uri)
+    {
+        var entry = await GetDocumentAsync(documentId).ConfigureAwait(false) ?? throw new InvalidOperationException();
+        (entry.Uri, entry.Indexed, entry.LastOpenedAt) = (uri, false, DateTime.UtcNow);
+        await _db.UpdateAsync(entry).ConfigureAwait(false);
+        return entry;
+    }
+
+    /// <summary>What a locked file is turns out when it is opened.</summary>
+    public async Task SetKindAsync(int documentId, DocumentKind kind)
+    {
+        await InitAsync().ConfigureAwait(false);
+        await _db.ExecuteAsync("UPDATE documents SET Kind = ?, ViewMode = ? WHERE Id = ?", (int)kind, (int)LoadedDocument.FirstView(kind), documentId).ConfigureAwait(false);
+    }
+
     /// <summary>The document whose stored file has this fingerprint, however it was named when it arrived.</summary>
     public async Task<DocumentEntry?> DocumentByHashAsync(string hash)
     {

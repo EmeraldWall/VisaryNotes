@@ -152,6 +152,8 @@ public partial class LibraryPage : ContentPage
         if (_started)
             return;
         _started = true;
+        if (ScanPage.HasUnfinished)
+            _ = Notice.ShowAsync(this, T("A scan was not saved"), T("Continue"), () => Go.ToAsync("scan"), Dock);
         await ReminderService.AskForSavedRemindersAsync(_repo);
     }
 
@@ -180,7 +182,8 @@ public partial class LibraryPage : ContentPage
         {
             LibraryFilter.Trash => _rows.Count == 0 ? [] : [new BarAction(Icons.Delete, T("Empty Trash"), EmptyTrashAsync)],
             LibraryFilter.Tasks => [new BarAction(Icons.Folder, T("Open file"), OpenFileAsync), new BarAction(Icons.Plus, T("New task"), NewTaskAsync, IsPrimary: true), search],
-            _ => [new BarAction(Icons.Folder, T("Open file"), OpenFileAsync), new BarAction(Icons.Plus, T("New note"), () => Go.ToAsync("editor"), IsPrimary: true), search]
+            _ => [new BarAction(Icons.Folder, T("Open file"), OpenFileAsync), new BarAction(Icons.Plus, T("New note"), () => Go.ToAsync("editor"), IsPrimary: true),
+                new BarAction(Icons.Scan, T("Scan"), () => Go.ToAsync("scan")), search]
         };
         Commands.IsVisible = actions.Length > 0 && !SearchBar.IsVisible;
         if (actions.Length > 0)
@@ -214,8 +217,8 @@ public partial class LibraryPage : ContentPage
         Say(_filter switch
         {
             LibraryFilter.Tasks when items.Count == 0 => T("No open tasks. Add one with New task, or start a checklist in any note. Give a task a time and you get a reminder."),
-            LibraryFilter.Trash when items.Count == 0 => T("Trash is empty. Deleted notes wait here for 30 days, so a mistake is never final."),
-            LibraryFilter.Trash => T("Deleted notes wait here for 30 days, then they are deleted for good. Tap a note to restore it."),
+            LibraryFilter.Trash when items.Count == 0 => T("Trash is empty. Deleted notes stay here for 30 days."),
+            LibraryFilter.Trash => T("Deleted notes stay here for 30 days, then they are deleted for good. Tap a note to restore it."),
             _ => ""
         });
     }
@@ -519,6 +522,9 @@ public partial class LibraryPage : ContentPage
         var notes = Selected.Where(r => !r.Item.IsDocument).ToList();
         var unpin = notes.Count > 0 && notes.All(r => r.Item.Pinned);
         var delete = new BarAction(Icons.Delete, T("Delete"), BulkPrimaryAsync);
+        // In the order they are listed, which is the newest first, as the pages can still be moved.
+        if (notes.Count == 0 && Selected is { Count: > 1 } several && several.All(r => r.Item.Badge == "PDF"))
+            return [new BarAction(Icons.Pages, T("Join"), JoinAsync), delete];
         return notes.Count == 0 ? [delete] : [new BarAction(unpin ? Icons.Unpin : Icons.Pin, unpin ? T("Unpin") : T("Pin"), BulkSecondAsync), delete];
     }
 
@@ -537,6 +543,13 @@ public partial class LibraryPage : ContentPage
             r.IsSelected = !all;
         BuildCommands();
         UpdateSelection();
+    }
+
+    private async Task JoinAsync()
+    {
+        var ids = string.Join(',', Selected.Select(r => r.Item.Id));
+        SetSelecting(false);
+        await Go.ToAsync($"pages?docs={ids}");
     }
 
     private async Task BulkPrimaryAsync()

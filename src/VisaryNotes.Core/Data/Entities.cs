@@ -49,6 +49,9 @@ public sealed class DocumentEntry
     /// <summary>True once the user has chosen the name, which is then never replaced.</summary>
     public bool Named { get; set; }
 
+    /// <summary>True for a copy that was changed in the app. Further changes go into the same copy; files that were received stay as they came.</summary>
+    public bool Edited { get; set; }
+
     /// <summary>True once the text is in the search index.</summary>
     public bool Indexed { get; set; }
 

@@ -70,6 +70,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         FindEntry.TextChanged += async (_, e) => await FindAsync(e.NewTextValue ?? "");
         FindEntry.Completed += (_, _) => FindStep(1);
         Thought.Completed += async (_, _) => await AddThoughtAsync();
+        Top.Leaving = LeaveWork;
         SizeChanged += (_, _) => Sheet.HeightRequest = Height * 0.55;
     }
 
@@ -110,12 +111,11 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         var (entry, doc) = (opened.Entry, opened.Document);
         _progress = entry.Progress;
         var pagesOnly = !doc.HasText;
-        var textOnly = !doc.HasOriginal || opened.Password is not null && !CanDrawLocked;
+        var textOnly = !doc.HasOriginal || doc.Pdf is not null && opened.Password is not null && !CanDrawLocked;
         _mode = pagesOnly ? ViewMode.Original : textOnly ? ViewMode.Reading : (ViewMode)entry.ViewMode;
         Modes.SetItems(doc.IsSheet ? [T("Cards"), T("Table")] : doc.IsSlides ? [T("Text"), T("Slides")] : [T("Reading"), T("Original")], (int)_mode);
         Modes.IsVisible = !pagesOnly && !textOnly;
-        if (doc.HasText)
-            Top.Trailing = Pressable.Quiet(Icons.Make(Icons.Search), T("Find in document"), () => SetFinding(true));
+        ShowTrailing();
         Top.Title = entry.DisplayName;
         _docs.Changed += OnNamesChanged;
         WebRestart.Restarted += OnWebRestarted;
@@ -199,6 +199,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
     private void Close()
     {
         _closed = true;
+        KeepWork();
         _render++;
         _findCancel?.Cancel();
         _docs.Changed -= OnNamesChanged;
@@ -283,6 +284,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         _pageReady = true;
         _chromeSync.Sync();
         await Web.CallAsync("vnScrollTo", _progress);
+        await TellPageAsync();
         if (_goToMark > 0)
         {
             await Web.CallAsync("vnGoMark", _goToMark);
@@ -317,8 +319,17 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
                 case "ready":
                     await OnPageReadyAsync();
                     break;
-                case "tap":
+                case "tap" when _work is null:
                     SetChrome(!_chrome);
+                    break;
+                case "edit":
+                    await EditParagraphAsync(m.Int("p"));
+                    break;
+                case "cell":
+                    await EditCellAsync(m.Int("s"), m.Int("r"), m.Int("c"));
+                    break;
+                case "stamped":
+                    await OnStampedAsync();
                     break;
                 case "mark":
                     await MarkActionsAsync(m.Int("i"));
@@ -648,10 +659,11 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
             return Task.CompletedTask;
         var doc = _opened.Document;
         return BottomSheet.MenuAsync(this, _opened.Entry.DisplayName, null,
-            doc.HasText ? new SheetOption(Icons.Search, T("Find in document"), () => { SetFinding(true); return Task.CompletedTask; }) : null,
             new SheetOption(Icons.Contents, T("Contents"), ContentsAsync),
             doc.IsPaged && doc.PageCount > 3 ? new SheetOption(Icons.GoToPage, T("Go to page"), GoToPageAsync) : null,
             _mode == ViewMode.Reading ? new SheetOption(Icons.TextSize, T("Text size"), TextSizeAsync) : null,
+            doc.Pdf is not null && _opened.Password is null ? new SheetOption(Icons.Pages, T("Arrange pages"), () => Go.ToAsync($"pages?docs={_opened!.Entry.Id}")) : null,
+            CanPrint ? new SheetOption(Icons.Print, T("Print or save as PDF"), PrintAsync) : null,
             new SheetOption(Icons.Share, T("Share file"), ShareAsync));
     }
 
@@ -858,6 +870,8 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
             ShowSheet(false);
             return true;
         }
+        if (LeaveWork())
+            return true;
 #if ANDROID
         if (_backToApp)
         {

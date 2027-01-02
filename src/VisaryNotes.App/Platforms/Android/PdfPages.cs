@@ -40,12 +40,13 @@ public sealed class PdfPages : IDisposable
     public static bool CanDrawLocked =>
         OperatingSystem.IsAndroidVersionAtLeast(35) || SdkExtensions.GetExtensionVersion((int)BuildVersionCodes.S) >= 13;
 
-    public PdfPages(string path, string? password)
+    /// <param name="width">How wide pages are drawn. Left out, wide enough to read and zoom.</param>
+    public PdfPages(string path, string? password, int? width = null)
     {
         _private = password is not null;
         // Pages of a protected file are not left behind in the cache.
         _folder = Path.Combine(Root, (_private ? "private-" : "") + Path.GetFileNameWithoutExtension(path));
-        _width = PageWidth();
+        _width = width ?? PageWidth();
         _file = ParcelFileDescriptor.Open(new Java.IO.File(path), ParcelFileMode.ReadOnly)!;
         try
         {
