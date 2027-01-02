@@ -10,6 +10,7 @@ public class Pressable : Border
     private readonly Func<Task>? _run;
     private bool _pressed;
     private Color? _rest;
+    private bool _wentOn;
 
     /// <summary>False for a surface that only holds other controls.</summary>
     protected bool ShowsPress { get; set; } = true;
@@ -25,7 +26,7 @@ public class Pressable : Border
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) =>
         {
-            if (_run is not null)
+            if (_run is not null && !_wentOn)
                 await _run();
         };
         GestureRecognizers.Add(tap);
@@ -60,8 +61,48 @@ public class Pressable : Border
         var button = Quiet(Icons.Make(icon), description, run);
         button.Style = (Style)Application.Current!.Resources["StandardButton"];
         button.Padding = 0;
+#if ANDROID
+        button.GoOnWhileHeld(run);
+#endif
         return button;
     }
+
+#if ANDROID
+    /// <summary>After a short wait, a held button repeats what it does until the finger lifts or a scroll takes over.</summary>
+    private void GoOnWhileHeld(Action run)
+    {
+        var timer = Dispatcher.CreateTimer();
+        timer.Tick += (_, _) =>
+        {
+            _wentOn = true;
+            timer.Interval = TimeSpan.FromMilliseconds(90);
+            run();
+        };
+        HandlerChanged += (_, _) =>
+        {
+            if (Handler?.PlatformView is not Android.Views.View view)
+            {
+                timer.Stop();
+                return;
+            }
+            view.Touch += (_, e) =>
+            {
+                switch (e.Event?.ActionMasked)
+                {
+                    case Android.Views.MotionEventActions.Down:
+                        _wentOn = false;
+                        timer.Interval = TimeSpan.FromMilliseconds(400);
+                        timer.Start();
+                        break;
+                    case Android.Views.MotionEventActions.Up or Android.Views.MotionEventActions.Cancel:
+                        timer.Stop();
+                        break;
+                }
+            };
+        };
+        Unloaded += (_, _) => timer.Stop();
+    }
+#endif
 
     /// <summary>Shows a button that stays on or off, also when it is being pressed as it changes.</summary>
     public void Mark(bool on)

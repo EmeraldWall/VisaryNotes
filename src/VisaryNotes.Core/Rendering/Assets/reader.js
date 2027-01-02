@@ -731,6 +731,27 @@
     askPages();
   };
 
+  // Another size for the text. The line at the top stays where it is, because everything above it changes its height.
+  window.vnTextSize = function (px) {
+    var y = topInset() + 12, x = document.documentElement.clientWidth / 2, at = null;
+    if (window.scrollY > 4)
+      for (var d = 0; d < 120 && !at; d += 12) {
+        var el = document.elementFromPoint(x, y + d);
+        at = el && el.closest('.reading p,.reading li,.reading h1,.reading h2,.reading h3,.reading tr,.reading pre,.reading img,.card,[data-row]');
+      }
+    var was = at && at.getBoundingClientRect(), part = was && Math.max(0, Math.min(1, (y - was.top) / Math.max(1, was.height)));
+    document.documentElement.style.setProperty('--read-size', px + 'px');
+    if (at) {
+      var now = at.getBoundingClientRect();
+      window.scrollBy(0, now.top + part * now.height - (was.top + part * was.height));
+    }
+    if (active) pinFirst(active);
+    near = '';
+    paintMarks();
+    askPages();
+    moreRows();
+  };
+
   // Contents: the headings of the document, and a jump that lands just below the top bar.
   function heads() {
     return Array.prototype.slice.call(document.querySelectorAll('main h1,main h2,main h3,.page h1,.page h2,.page h3,body > h1,body > h2,body > h3'));

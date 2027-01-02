@@ -17,7 +17,7 @@ public sealed record SheetOption(string Icon, string Label, Func<Task> Run);
 /// </summary>
 public static class BottomSheet
 {
-    private const int Cancelled = -1, Accepted = -2;
+    private const int Cancelled = -1, Accepted = -2, Secondary = -3;
     /// <summary>Longer lists, such as the contents of a book, make their rows only as they scroll into view.</summary>
     private const int LongList = 30;
 
@@ -51,6 +51,10 @@ public static class BottomSheet
     /// <summary>Something to look at, with an action. Returns true when the action was chosen.</summary>
     public static async Task<bool> DetailsAsync(ContentPage page, string title, View body, string action) =>
         await ShowAsync(page, title, null, [], action, T("Close"), new ScrollView { Content = body, MaximumHeightRequest = Math.Max(240, page.Height * 0.6) }) == Accepted;
+
+    /// <summary>Something to adjust while the page behind, which is not dimmed, shows the result. Returns true when it is to be reset.</summary>
+    public static async Task<bool> AdjustAsync(ContentPage page, string title, string message, View body, string reset) =>
+        await ShowAsync(page, title, message, [], T("Done"), reset, body, clear: true) == Secondary;
 
     /// <summary>One line of text, such as a new name. Returns the trimmed text, or null when cancelled or empty.</summary>
     public static async Task<string?> PromptAsync(ContentPage page, string title, string initial, string accept, string placeholder = "",
@@ -187,9 +191,10 @@ public static class BottomSheet
     }
 
     /// <param name="body">Extra controls shown under the message, such as a text field or date pickers.</param>
+    /// <param name="clear">The page stays as bright as it is, because it shows what the sheet changes.</param>
     /// <param name="onOpen">Receives an action that submits the sheet, for a control in the body such as the keyboard's Done key.</param>
     private static async Task<int> ShowAsync(ContentPage page, string title, string? message, IReadOnlyList<Choice> choices, string? primary, string? secondary,
-        View? body = null, Action<Action>? onOpen = null)
+        View? body = null, Action<Action>? onOpen = null, bool clear = false)
     {
         if (page.Content is not Grid root)
             return Cancelled;
@@ -205,7 +210,7 @@ public static class BottomSheet
 
         // The scrim dims the page so the sheet reads as the only thing to act on; black in every theme.
         var scrim = new BoxView { Color = Colors.Black, Opacity = 0 };
-        var targetScrim = theme.IsDark ? 0.6 : 0.32;
+        var targetScrim = clear ? 0.01 : theme.IsDark ? 0.6 : 0.32;
 
         // Text and buttons stand at the same distance from the edge. Rows reach further out, because what shows when one
         // is pressed is wider than its words.
@@ -303,7 +308,7 @@ public static class BottomSheet
         {
             var (text, isPrimary) = labels[i];
             buttons.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            var button = new Pressable(() => Close(isPrimary ? Accepted : Cancelled))
+            var button = new Pressable(() => Close(isPrimary ? Accepted : clear ? Secondary : Cancelled))
             {
                 Style = Look(isPrimary ? "AccentButton" : "StandardButton"),
                 Content = new Label { Text = text, Style = Look(isPrimary ? "AccentButtonText" : "ButtonText") }
@@ -317,7 +322,7 @@ public static class BottomSheet
         panel = new Border
         {
             VerticalOptions = LayoutOptions.End,
-            StrokeThickness = theme.IsHighContrast ? 1 : 0,
+            StrokeThickness = clear || theme.IsHighContrast ? 1 : 0,
             StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(corner, corner, 0, 0) },
             Content = content,
             TranslationY = 400

@@ -33,18 +33,13 @@ public partial class SettingsPage : ContentPage
         ThemeCard.Below = _themeGrid;
         BuildThemes();
 
-        var size = new Label { Style = (Style)Application.Current!.Resources["Body"], VerticalOptions = LayoutOptions.Center, HorizontalTextAlignment = TextAlignment.Center, MinimumWidthRequest = ThemeCatalog.Token("space", "sp-8") };
-        void Step(int by)
-        {
-            _settings.ReadingFontSize += by;
-            size.Text = _settings.ReadingFontSize.ToString("0", Culture);
-        }
-        Step(0);
-        TextSizeCard.Beside = new HorizontalStackLayout
-        {
-            Spacing = ThemeCatalog.Token("space", "sp-1"),
-            Children = { Pressable.Step(Icons.Minus, T("Smaller text"), () => Step(-1)), size, Pressable.Step(Icons.Plus, T("Larger text"), () => Step(1)) }
-        };
+        // The sample stands below, so the slider stays under the finger while it grows.
+        var sample = new Label { Text = T("Text at this size"), FontFamily = "Literata", FontSize = settings.ReadingFontSize, LineBreakMode = LineBreakMode.TailTruncation };
+        sample.SetDynamicResource(Label.TextColorProperty, "Ink");
+        var size = new TextSizeSlider(settings);
+        size.Changed += s => sample.FontSize = s;
+        TextSizeCard.Below = size;
+        TextSizeCard.Below = sample;
 
         // Languages are named in themselves, so whoever needs one can read it.
         string[] codes = ["", .. Core.Localization.L.Languages.Select(l => l.Code)];

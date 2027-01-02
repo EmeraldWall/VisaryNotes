@@ -180,6 +180,24 @@ def documents(browser, out):
     p.close()
 
 
+def text_size(browser, out, name):
+    """From the smallest to the largest text and back, with the line that is being read kept in its place."""
+    p = Phone(browser, os.path.join(out, name))
+    p.settle()
+    p.js('window.vnScrollTo(0.4)')
+    p.settle()
+    at = '() => { const e = document.elementFromPoint(180, 62).closest("p,li,h1,h2,h3,tr"); window.held = window.held || e; return window.held.getBoundingClientRect(); }'
+    p.js(at)
+    for px in (28, 14, 22, 17):
+        p.js('s => window.vnTextSize(s)', px)
+        p.settle()
+        b = p.js(at)
+        size = p.js('getComputedStyle(document.querySelector(".reading")).fontSize')
+        check(f'text of {px} px keeps the line being read in {name}', size == f'{px}px' and b['top'] < 110 and b['bottom'] > 40, (size, b))
+    check('and is not wider than the screen', p.js('document.documentElement.scrollWidth') <= 360)
+    p.close()
+
+
 def pdf(browser, out, name):
     p = Phone(browser, os.path.join(out, name + '.original.html'))
     count = len(p.pages)
@@ -335,6 +353,7 @@ with sync_playwright() as pw:
     for f in extra:
         if f.endswith('.pdf'):
             pdf(browser, out, os.path.basename(f))
+            text_size(browser, out, os.path.basename(f) + '.reading.html')
     browser.close()
 
 print(f'{len(failures)} failure(s)')

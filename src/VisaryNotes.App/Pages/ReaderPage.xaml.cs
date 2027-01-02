@@ -705,19 +705,24 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
             await Web.CallAsync("vnGoHeading", chosen);
     }
 
-    private Task TextSizeAsync()
+    /// <summary>The text grows and shrinks behind the sheet while the finger moves, and the line being read stays in place.</summary>
+    private async Task TextSizeAsync()
     {
-        async Task Set(double size)
+        var size = new TextSizeSlider(_settings);
+        var (wanted, busy) = (0.0, false);
+        size.Changed += async s =>
         {
-            var before = _settings.ReadingFontSize;
-            _settings.ReadingFontSize = size;
-            if (Math.Abs(before - _settings.ReadingFontSize) > 0.01)
-                await RenderAsync();
-        }
-        return BottomSheet.MenuAsync(this, T("Text size"), T("Now {0}. Your phone's own text size is also applied.", _settings.ReadingFontSize),
-            new SheetOption(Icons.Plus, T("Larger"), () => Set(_settings.ReadingFontSize + 1)),
-            new SheetOption(Icons.Minus, T("Smaller"), () => Set(_settings.ReadingFontSize - 1)),
-            new SheetOption(Icons.Restore, T("Reset"), () => Set(SettingsService.DefaultReadingFontSize)));
+            // A long document needs a moment for each size. Only the newest one is worth showing.
+            wanted = s;
+            if (busy)
+                return;
+            busy = true;
+            for (var shown = 0.0; shown != wanted && !_closed;)
+                await Web.CallAsync("vnTextSize", (shown = wanted) * SystemFontScale());
+            busy = false;
+        };
+        if (await BottomSheet.AdjustAsync(this, T("Text size"), T("Your phone's own text size is also applied."), size, T("Reset")))
+            size.Reset();
     }
 
     private Task ShareAsync() =>
