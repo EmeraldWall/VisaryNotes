@@ -11,20 +11,25 @@ public sealed class PageMessage(string kind, IReadOnlyDictionary<string, double>
     public int Int(string name) => (int)Math.Clamp(values.GetValueOrDefault(name), int.MinValue, int.MaxValue);
 }
 
-/// <summary>Messages from a page arrive as a navigation to visary://msg?d=, a JSON list.</summary>
+/// <summary>Messages from a page arrive as a navigation to visary://msg?n=1&amp;d=, a number and a JSON list.</summary>
 public static class PageMessages
 {
-    private const string Prefix = "visary://msg?d=";
+    private const string Prefix = "visary://msg?n=";
+
+    /// <summary>The number of a navigation with messages, or null when it is not one. The page sends the same number again until it is told that it arrived.</summary>
+    public static int? Number(string? url) =>
+        url is not null && url.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) && url.IndexOf("&d=", StringComparison.Ordinal) is var end and > 0
+        && int.TryParse(url.AsSpan(Prefix.Length, end - Prefix.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
 
     /// <summary>The messages in a navigation, or null when it is not one. Anything malformed is left out: documents are other people's files.</summary>
     public static IReadOnlyList<PageMessage>? Parse(string? url)
     {
-        if (url is null || !url.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+        if (Number(url) is null)
             return null;
         var list = new List<PageMessage>();
         try
         {
-            using var json = JsonDocument.Parse(Uri.UnescapeDataString(url[Prefix.Length..]));
+            using var json = JsonDocument.Parse(Uri.UnescapeDataString(url![(url.IndexOf("&d=", StringComparison.Ordinal) + 3)..]));
             if (json.RootElement.ValueKind != JsonValueKind.Array)
                 return list;
             foreach (var m in json.RootElement.EnumerateArray())

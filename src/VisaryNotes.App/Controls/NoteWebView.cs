@@ -21,7 +21,7 @@ public static class NoteWebView
             if (IsOwnPage(e.Url))
                 return;
             e.Cancel = true;
-            if (PageMessages.Parse(e.Url) is { } messages)
+            if (web.Receive(e.Url) is { } messages)
             {
                 foreach (var m in messages)
                     if (m.Kind == "task" && onTask is not null)

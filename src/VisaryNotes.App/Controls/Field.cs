@@ -24,7 +24,10 @@ public sealed class Field : Border
         if (propertyName != nameof(Content) || Content is not InputView entry)
             return;
         Content = null;
-        entry.Margin = (Thickness)Application.Current!.Resources["InsetButtonSmall"];
+        var inset = (Thickness)Application.Current!.Resources["InsetButtonSmall"];
+        // Several lines of text need air above and below; a single line is centred in the field.
+        var air = entry is Editor ? ThemeCatalog.Token("space", "sp-2") : inset.Top;
+        entry.Margin = new Thickness(inset.Left, air, inset.Right, air);
         entry.Focused += (_, _) => Show(true);
         entry.Unfocused += (_, _) => Show(false);
         Content = new Grid { Children = { entry, _line } };

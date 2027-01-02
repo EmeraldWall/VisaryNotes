@@ -382,7 +382,14 @@ public partial class EditorPage : ContentPage, IQueryAttributable
             new SheetOption(Icons.Licence, T("Word (.docx)"), () => Send(".docx", () => Core.Export.DocxWriter.FromMarkdown(_note.Body, title, BottomSheet.Date))),
             new SheetOption(Icons.Notes, T("Plain text (.txt)"), () => Send(".txt", () => Text(MarkdownRenderer.ToPlainText(_note.Body)))),
             new SheetOption(Icons.Notes, T("Markdown (.md)"), () => Send(".md", () => Text(_note.Body))),
-            new SheetOption(Icons.Code, T("Web page (.html)"), () => Send(".html", () => Text(HtmlRenderer.Page(MarkdownRenderer.ToHtml(_note.Body, sayTime: BottomSheet.Date), ViewMode.Reading, new ReaderSettings(ThemeCatalog.Get("Daylight")))))));
+            new SheetOption(Icons.Code, T("Web page (.html)"), () => Send(".html", () => Text(HtmlRenderer.Page(MarkdownRenderer.ToHtml(_note.Body, sayTime: BottomSheet.Date), ViewMode.Reading, new ReaderSettings(ThemeCatalog.Get("Daylight")))))),
+            new SheetOption(Icons.Print, T("Print or save as PDF"), () =>
+            {
+#if ANDROID
+                Platforms.Android.Printing.Html(HtmlRenderer.NoteForPrint(_note.Body, ThemeCatalog.Get("Daylight"), BottomSheet.Date), title, sideways: false);
+#endif
+                return Task.CompletedTask;
+            }));
 
         static byte[] Text(string s) => System.Text.Encoding.UTF8.GetBytes(s);
 

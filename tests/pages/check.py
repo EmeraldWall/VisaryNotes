@@ -27,10 +27,21 @@ def check(name, ok, detail=''):
         failures.append(name)
 
 
+# WebViews before 128 give places inside a zoomed page in its own pixels.
+OLD_ZOOM = """for (const kind of [Element, Range]) {
+  const now = kind.prototype.getBoundingClientRect, all = kind.prototype.getClientRects;
+  const old = (x, b) => { const e = x.startContainer || x, d = (e.nodeType === 1 ? e : e.parentNode).closest('.desk'), z = d && d !== e && parseFloat(d.style.zoom) || 1;
+    return new DOMRect(b.left / z, b.top / z, b.width / z, b.height / z); };
+  kind.prototype.trueBox = now;
+  kind.prototype.getBoundingClientRect = function () { return old(this, now.call(this)); };
+  kind.prototype.getClientRects = function () { return Array.from(all.call(this)).map(b => old(this, b)); };
+}"""
+
+
 class Phone:
     """One open document. Messages from the page land in self.sent."""
 
-    def __init__(self, browser, path, highlights=None, old=False):
+    def __init__(self, browser, path, highlights=None, old=False, old_zoom=False):
         self.name = os.path.basename(path)
         self.sent = []
         self.ctx = browser.new_context(viewport={'width': 360, 'height': 740}, device_scale_factor=2, is_mobile=True, has_touch=True)
@@ -39,7 +50,7 @@ class Phone:
         self.page.on('pageerror', lambda e: self.errors.append(str(e)))
         self.page.expose_function('vnSinkPy', self.receive)
         self.page.add_init_script('window.vnSink = function(b){ window.vnSinkPy(b); };'
-                                  + ('Object.defineProperty(CSS, "highlights", {value: undefined});' if old else ''))
+                                  + ('Object.defineProperty(CSS, "highlights", {value: undefined});' if old else '') + (OLD_ZOOM if old_zoom else ''))
         pages = path.rsplit('.', 2)[0] + '.parts.json'
         self.pages = json.load(open(pages)) if os.path.exists(pages) else None
         self.flow = path.endswith('.reading.html')
@@ -282,6 +293,29 @@ def slides(browser, out):
     p.wait(300)
     check('find works on slides', p.painted('vn-find-now') == ['Stroma'], p.painted('vn-find-now'))
     p.close()
+
+    for old in (False, True):
+        p = Phone(browser, os.path.join(out, 'lecture.pptx.original.html'), old_zoom=old)
+        kind = 'an old WebView' if old else 'a new WebView'
+        box = 'trueBox' if old else 'getBoundingClientRect'
+        for place in (0, 0.5, 0.99):
+            p.js('f => window.vnScrollTo(f)', place)
+            p.settle()
+            empty = p.js('box => Array.from(document.querySelectorAll("[data-page]")).filter(e => { const b = e[box](); return b.bottom > 0 && b.top < innerHeight && !e.hasAttribute("data-ready"); }).length', box)
+            at = p.js('box => document.querySelector(\'[data-page="5"]\')[box]().top', box)
+            check(f'every slide in sight is drawn in {kind} at {place}', empty == 0, empty)
+            check(f'and the place is right at {place}', place != 0.5 or 0 <= at < 90, at)
+        # Tapping a text, and beside one, means that text.
+        p.js('() => { window.scrollTo(0, 0); window.vnEditing(true); }')
+        p.settle()
+        for text, dx, dy in (('What the leaf needs', 0, 0), ('Through the stomata', 0, 24)):
+            want = p.js('t => Array.from(document.querySelectorAll("[data-p]")).find(e => e.textContent.includes(t)).getAttribute("data-p") * 1', text)
+            b = p.js('([t, box]) => { const b = Array.from(document.querySelectorAll("[data-p]")).find(e => e.textContent.includes(t))[box](); return [b.left + b.width / 2, b.top + b.height / 2]; }', [text, box])
+            p.sent.clear()
+            p.page.touchscreen.tap(b[0] + dx, b[1] + dy)
+            p.wait()
+            check(f'tapping {"beside " if dy else ""}a text on a slide changes it in {kind}', [m['p'] for m in p.sent if m['k'] == 'edit'] == [want], (want, p.sent))
+        p.close()
 
 
 with sync_playwright() as pw:

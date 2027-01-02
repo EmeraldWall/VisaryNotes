@@ -70,6 +70,7 @@ public static class Icons
     public const string Shield = "\U0000F6BF";
     public const string TextSize = "\U0000F7E7";
     public const string Theme = "\U0000F33C";
+    public const string Underline = "\U0000F80B";
     public const string Undo = "\U0000F19A";
     public const string Unpin = "\U0000F604";
     public const string Up = "\U0000F2B7";

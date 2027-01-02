@@ -63,6 +63,13 @@ public class Pressable : Border
         return button;
     }
 
+    /// <summary>Shows a button that stays on or off, also when it is being pressed as it changes.</summary>
+    public void Mark(bool on)
+    {
+        _rest = on ? ThemeService.Res("Fill") : Colors.Transparent;
+        BackgroundColor = _rest;
+    }
+
     /// <summary>A pressed button lets a little of the page through when it has a fill, and gets a faint one when it has none.</summary>
     private void Press(bool on)
     {

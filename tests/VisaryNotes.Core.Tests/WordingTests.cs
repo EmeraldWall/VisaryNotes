@@ -78,16 +78,17 @@ public class PageMessageTests
     [Fact]
     public void Messages_from_a_page_are_read()
     {
-        var url = "visary://msg?d=" + Uri.EscapeDataString("""[{"f":0.25,"page":3,"k":"progress"},{"k":"tap"}]""");
+        var url = "visary://msg?n=7&d=" + Uri.EscapeDataString("""[{"f":0.25,"page":3,"k":"progress"},{"k":"tap"}]""");
+        Assert.Equal(7, PageMessages.Number(url));
         var list = PageMessages.Parse(url)!;
         Assert.Equal(["progress", "tap"], list.Select(m => m.Kind));
         Assert.Equal((0.25, 3, 0), (list[0].Number("f"), list[0].Int("page"), list[0].Int("missing")));
     }
 
     [Theory]
-    [InlineData("visary://msg?d=%7Bnot json")]
-    [InlineData("visary://msg?d=%22text%22")]
-    [InlineData("visary://msg?d=%5B1,null,%7B%22k%22:5%7D%5D")]
+    [InlineData("visary://msg?n=7&d=%7Bnot json")]
+    [InlineData("visary://msg?n=7&d=%22text%22")]
+    [InlineData("visary://msg?n=7&d=%5B1,null,%7B%22k%22:5%7D%5D")]
     public void A_malformed_message_is_ignored(string url) => Assert.Empty(PageMessages.Parse(url)!);
 
     [Fact]

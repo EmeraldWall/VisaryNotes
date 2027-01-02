@@ -39,6 +39,9 @@ public sealed class PptxReader
         return new PptxReader(package).Build(fileName);
     }
 
+    /// <summary>The place of each paragraph of the slide being read, where it can be changed.</summary>
+    private readonly Dictionary<XElement, int> _places = [];
+
     private Document Build(string fileName)
     {
         var main = _package.MainPart("ppt/presentation.xml");
@@ -52,14 +55,15 @@ public sealed class PptxReader
         var doc = new Document { Format = DocumentFormat.Slides };
         doc.Page = new PageSetup(_width / 36000, _height / 36000, 0, 0, 0, 0);
         (doc.Title, doc.Author) = _package.Properties();
-        var number = 0;
+        var (number, place) = (0, -1);
         foreach (var id in root.Element(P + "sldIdLst")?.Elements(P + "sldId") ?? [])
         {
+            place++;
             if (!rels.TryGetValue((string?)id.Attribute(R + "id") ?? "", out var rel) || Load(rel.Target) is not { } part)
                 continue;
             if ((string?)part.Root.Attribute("show") is "0" or "false")
                 continue;
-            doc.Slides.Add(ReadSlide(part, ++number));
+            doc.Slides.Add(ReadSlide(part, ++number, place));
         }
         if (string.IsNullOrWhiteSpace(doc.Title) || doc.Title.Equals("PowerPoint Presentation", StringComparison.OrdinalIgnoreCase))
             doc.Title = doc.Slides.FirstOrDefault()?.Title is { Length: > 0 } first ? first : Path.GetFileNameWithoutExtension(fileName);
@@ -79,9 +83,14 @@ public sealed class PptxReader
         return _parts[path] = new Part(path, root, rels, parent, theme);
     }
 
-    private Slide ReadSlide(Part part, int number)
+    private Slide ReadSlide(Part part, int number, int place)
     {
-        var slide = new Slide { Number = number };
+        var slide = new Slide { Number = number, Place = place };
+        _places.Clear();
+        // The simpler shape for older programs is a copy. Changing it would leave the one PowerPoint shows as it was.
+        foreach (var (p, i) in part.Root.Descendants(A + "p").Select((p, i) => (p, i)))
+            if (!p.Ancestors().Any(x => x.Name.LocalName == "Fallback"))
+                _places[p] = PptxEditor.Place(place, i);
         for (var p = part; p is not null; p = p.Parent)
             if (p.Root.Element(P + "cSld")?.Element(P + "bg") is { } bg)
             {
@@ -335,7 +344,7 @@ public sealed class PptxReader
                 var cell = new TableCell { IsHeader = firstRow && shape.Table.Rows.Count == 0, ColumnSpan = Math.Max(1, (int)Emu(tc, "gridSpan")), RowSpan = Math.Max(1, (int)Emu(tc, "rowSpan")) };
                 foreach (var p in holder.Text)
                 {
-                    var para = new Paragraph { Style = new ParagraphStyle { Align = p.Align } };
+                    var para = new Paragraph { Style = new ParagraphStyle { Align = p.Align }, Source = p.Source };
                     para.Runs.AddRange(p.Runs);
                     cell.Blocks.Add(para);
                 }
@@ -416,6 +425,7 @@ public sealed class PptxReader
 
             var para = new SlideParagraph
             {
+                Source = _places.TryGetValue(p, out var place) ? place : null,
                 Level = level,
                 Align = Attr("algn") switch { "ctr" => TextAlign.Center, "r" => TextAlign.End, "just" or "dist" => TextAlign.Justify, _ => TextAlign.Start },
                 IndentPt = Num(Attr("marL")) / EmuPerPoint,

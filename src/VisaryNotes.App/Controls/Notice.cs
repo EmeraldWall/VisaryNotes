@@ -38,11 +38,20 @@ public static class Notice
         var bar = new Raised
         {
             VerticalOptions = LayoutOptions.End,
-            Margin = new Thickness(Space("sp-3"), 0, Space("sp-3"), (above is { IsVisible: true, Height: > 0 } ? above.Height : 0) + Space("sp-3")),
             Content = row,
             ZIndex = 900,
             Opacity = 0
         };
+
+        // The bar below may get its height after the message is shown, when the app opens with a file.
+        void Place(object? sender = null, EventArgs? e = null) =>
+            bar.Margin = new Thickness(Space("sp-3"), 0, Space("sp-3"), (above is { IsVisible: true, Height: > 0 } ? above.Height : 0) + Space("sp-3"));
+        Place();
+        if (above is not null)
+        {
+            above.SizeChanged += Place;
+            bar.Unloaded += (_, _) => above.SizeChanged -= Place;
+        }
 
         async Task Hide()
         {

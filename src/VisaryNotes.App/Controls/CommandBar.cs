@@ -36,7 +36,8 @@ public sealed class CommandBar : Bar
         foreach (var a in ordered)
         {
             // The primary action has its name beside its icon, not below it, so it needs more of the width.
-            _row.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(a.IsPrimary ? 1.6 : 1, GridUnitType.Star)));
+            // Among many it takes just what it needs, and the others share the rest.
+            _row.ColumnDefinitions.Add(new ColumnDefinition(!a.IsPrimary ? GridLength.Star : actions.Length > 3 ? GridLength.Auto : new GridLength(1.6, GridUnitType.Star)));
             _row.Add(a.IsPrimary ? Primary(a) : Button(a.Icon, a.Label, a.Run), _row.ColumnDefinitions.Count - 1);
         }
     }

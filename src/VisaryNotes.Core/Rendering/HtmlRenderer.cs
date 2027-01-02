@@ -175,6 +175,10 @@ public static class HtmlRenderer
     public static string RenderSheets(Document doc, ViewMode mode, ReaderSettings settings, IReadOnlyCollection<HighlightMark>? highlights = null) =>
         Page(SheetRenderer.Frame(doc, mode), mode, settings, null, highlights, doc.Warnings, "sheet");
 
+    /// <summary>A note as an A4 page for the printer.</summary>
+    public static string NoteForPrint(string markdown, Theme light, Func<DateTime, bool, string>? sayTime = null) =>
+        Page(MarkdownRenderer.ToHtml(markdown, sayTime: sayTime), ViewMode.Reading, new ReaderSettings(light, 15), paper: "@page{size:210mm 297mm;margin:18mm}");
+
     /// <summary>
     /// The whole document as a page for the printer: with its own paper size and margins, slides one to a sheet, and
     /// wide tables turned sideways and made to fit. A PDF is not printed from here, as the file itself is its print.
@@ -184,7 +188,7 @@ public static class HtmlRenderer
         var settings = new ReaderSettings(light, 15);
         string Paper(double w, double h, string margin) => string.Create(CultureInfo.InvariantCulture, $"@page{{size:{w:0.##}mm {h:0.##}mm;margin:{margin}}}");
         if (opened.Model is not { } doc)
-            return (Page(MarkdownRenderer.ToHtml(opened.Markdown ?? ""), ViewMode.Reading, settings, paper: Paper(210, 297, "18mm")), false);
+            return (NoteForPrint(opened.Markdown ?? "", light), false);
         if (opened.IsSheet)
         {
             var width = SheetRenderer.PrintWidth(doc);
@@ -365,29 +369,12 @@ public static class HtmlRenderer
     }
 
     /// <summary>Lets the page say which paragraph of the file was tapped while it is being changed.</summary>
-    private static string Place(int? source) => source is { } place ? string.Create(CultureInfo.InvariantCulture, $" data-p=\"{place}\"") : "";
+    internal static string Place(int? source) => source is { } place ? string.Create(CultureInfo.InvariantCulture, $" data-p=\"{place}\"") : "";
 
     /// <summary>One paragraph alone as the page shows it, to put in the place of the old one. Null when it is not shown, or not by itself.</summary>
     public static string? Paragraph(Document doc, int source, ViewMode mode)
     {
-        static Block? Find(IEnumerable<Block> blocks, int source)
-        {
-            foreach (var b in blocks)
-            {
-                var found = b switch
-                {
-                    Heading h => h.Source == source ? h : null,
-                    Paragraph p => p.Source == source ? p : null,
-                    ListBlock l => l.Items.Select(i => Find(i, source)).FirstOrDefault(x => x is not null),
-                    TableBlock t => t.Rows.SelectMany(r => r).Select(c => Find(c.Blocks, source)).FirstOrDefault(x => x is not null),
-                    _ => (Block?)null
-                };
-                if (found is not null)
-                    return found;
-            }
-            return null;
-        }
-        if (Find(doc.Blocks, source) is not { } block)
+        if (Document.ParagraphAt(doc.Blocks, source) is not { } block)
             return null;
         var sb = new StringBuilder();
         RenderBlock(block, sb, mode, [], 0);

@@ -3,18 +3,6 @@ using static VisaryNotes.Core.Localization.L;
 
 namespace VisaryNotes.Core.Documents;
 
-public enum TextChange
-{
-    /// <summary>The paragraph gets a new text.</summary>
-    Replace,
-    /// <summary>A new paragraph that looks like this one goes below it.</summary>
-    AddBelow,
-    Delete
-}
-
-/// <param name="Paragraph">The place of the paragraph in the file, as in <see cref="Paragraph.Source"/>, when the change is made.</param>
-public sealed record TextEdit(TextChange Change, int Paragraph, string Text = "");
-
 /// <summary>
 /// Changes the text of a Word document (.docx). Only the letters that differ are touched, so bold words, links and the
 /// rest of a paragraph keep their look, and everything else in the file stays as it was.
@@ -22,12 +10,6 @@ public sealed record TextEdit(TextChange Change, int Paragraph, string Text = ""
 public static class DocxEditor
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-
-    /// <summary>A piece of a paragraph's text: a stretch of letters, or one thing such as a tab that cannot be cut.</summary>
-    private readonly record struct Piece(XElement Element, string Text)
-    {
-        public bool IsText => Element.Name == W + "t";
-    }
 
     public static byte[] Apply(byte[] file, IReadOnlyList<TextEdit> edits)
     {
@@ -43,8 +25,12 @@ public static class DocxEditor
             var p = body.Descendants(W + "p").ElementAtOrDefault(edit.Paragraph) ?? throw new EditRefusedException(T("This file cannot be changed here."));
             switch (edit.Change)
             {
-                case TextChange.Replace: Replace(p, edit.Text); break;
-                case TextChange.AddBelow: p.AddAfterSelf(Like(p, edit.Text)); break;
+                case TextChange.Replace:
+                    Replace(p, TextPlan.Clean(edit.Text));
+                    foreach (var look in edit.Looks ?? [])
+                        Look(p, look);
+                    break;
+                case TextChange.AddBelow: p.AddAfterSelf(Like(p, TextPlan.Clean(edit.Text))); break;
                 case TextChange.Delete: Delete(p); break;
             }
         }
@@ -55,7 +41,7 @@ public static class DocxEditor
     /// The pieces of a paragraph that the reader shows as its text, in order. This follows DocxReader.ReadInline, and a
     /// test holds the two together.
     /// </summary>
-    private static IEnumerable<Piece> Pieces(XElement parent)
+    private static IEnumerable<TextPiece> Pieces(XElement parent)
     {
         foreach (var el in parent.Elements())
         {
@@ -63,15 +49,15 @@ public static class DocxEditor
             {
                 foreach (var c in el.Elements())
                     if (c.Name == W + "t")
-                        yield return new Piece(c, c.Value);
+                        yield return new TextPiece(c, c.Value, true);
                     else if (c.Name == W + "tab")
-                        yield return new Piece(c, "\t");
+                        yield return new TextPiece(c, "\t", false);
                     else if ((c.Name == W + "br" || c.Name == W + "cr") && (string?)c.Attribute(W + "type") != "page")
-                        yield return new Piece(c, "\n");
+                        yield return new TextPiece(c, "\n", false);
                     else if (c.Name == W + "noBreakHyphen")
-                        yield return new Piece(c, "\u2011");
+                        yield return new TextPiece(c, "\u2011", false);
                     else if (DocxReader.Symbol(c) is { } symbol)
-                        yield return new Piece(c, symbol);
+                        yield return new TextPiece(c, symbol, false);
             }
             else if (el.Name == W + "sdt")
             {
@@ -97,83 +83,26 @@ public static class DocxEditor
 
     private static void Replace(XElement p, string text)
     {
-        text = Clean(text);
         var pieces = Pieces(p).ToList();
-        var old = string.Concat(pieces.Select(x => x.Text));
-        var start = 0;
-        while (start < old.Length && start < text.Length && old[start] == text[start])
-            start++;
-        var end = 0;
-        while (end < old.Length - start && end < text.Length - start && old[^(end + 1)] == text[^(end + 1)])
-            end++;
-        // Letters with marks, emoji and Hindi syllables are made of several characters that must not end up in two places.
-        if (start > 0 && start < old.Length && char.IsLowSurrogate(old[start]))
-            start--;
-        if (end > 0 && char.IsLowSurrogate(old[^end]))
-            end--;
-        var added = text[start..(text.Length - end)];
-        var stop = old.Length - end;
-
-        // New letters belong to the piece in front of them, as when typing. At the start there is none, so the first one takes them.
-        // When all of a piece is replaced, such as a bold name, the new text goes in its place and looks the same.
-        var target = -1;
-        var at = 0;
-        for (var i = 0; i < pieces.Count; i++)
-        {
-            var to = at + pieces[i].Text.Length;
-            if (pieces[i].IsText && (stop > start ? at <= start && start < to : at < start && start <= to || start == 0 && target < 0))
-                target = i;
-            at = to;
-        }
-        at = 0;
-        for (var i = 0; i < pieces.Count; i++)
-        {
-            var (from, to) = (at, at + pieces[i].Text.Length);
-            at = to;
-            var (cutFrom, cutTo) = (Math.Max(from, start) - from, Math.Min(to, stop) - from);
-            var cut = cutTo > cutFrom;
-            if (!pieces[i].IsText)
-            {
-                if (cut && i != target)
-                    Remove(pieces[i].Element);
-                continue;
-            }
-            var t = pieces[i].Text;
-            if (cut)
-                t = t[..cutFrom] + (i == target ? added : "") + t[cutTo..];
-            else if (i == target)
-                t = t[..(start - from)] + added + t[(start - from)..];
+        var plan = new TextPlan(pieces, text);
+        foreach (var (piece, now) in plan.Changes)
+            if (now.Length == 0)
+                Remove(piece.Element);
             else
-                continue;
-            Write(pieces[i].Element, t);
-        }
-        if (target >= 0 || added.Length == 0)
+                piece.Element.ReplaceWith(Letters(now));
+        if (plan.Placed || plan.Added.Length == 0)
             return;
         // No letters to hold on to: the change is next to a tab or a line break, or the paragraph was empty.
         var run = new XElement(W + "r");
-        var (before, passed) = (default(XElement), 0);
-        foreach (var piece in pieces)
-        {
-            if (passed >= start)
-                break;
-            passed += piece.Text.Length;
-            before = piece.Element.Parent is null ? before : piece.Element;
-        }
+        var before = plan.Before(pieces);
         var looks = before?.Parent?.Element(W + "rPr") ?? p.Descendants(W + "r").FirstOrDefault()?.Element(W + "rPr") ?? p.Element(W + "pPr")?.Element(W + "rPr");
         if (Looks(looks) is { } same)
             run.Add(same);
-        run.Add(Letters(added));
+        run.Add(Letters(plan.Added));
         if (before is not null)
         {
-            // The rest of the run moves behind the new one.
-            var rest = before.ElementsAfterSelf().ToList();
-            var owner = before.Parent!;
-            owner.AddAfterSelf(run);
-            if (rest.Count > 0)
-            {
-                rest.ForEach(e => e.Remove());
-                run.AddAfterSelf(new XElement(W + "r", owner.Element(W + "rPr") is { } r ? new XElement(r) : null, rest));
-            }
+            EndRunAfter(before);
+            before.Parent!.AddAfterSelf(run);
         }
         else if (p.Elements(W + "r").FirstOrDefault() is { } first)
             first.AddBeforeSelf(run);
@@ -183,13 +112,78 @@ public static class DocxEditor
             p.AddFirst(run);
     }
 
-    /// <summary>Puts a text in the place of a w:t, with its tabs and line breaks as Word writes them.</summary>
-    private static void Write(XElement t, string text)
+    /// <summary>Moves what follows a piece in its run into a run of its own behind it.</summary>
+    private static void EndRunAfter(XElement piece)
     {
-        if (text.Length == 0)
-            Remove(t);
+        var rest = piece.ElementsAfterSelf().ToList();
+        if (rest.Count == 0)
+            return;
+        var run = piece.Parent!;
+        rest.ForEach(e => e.Remove());
+        run.AddAfterSelf(new XElement(W + "r", run.Element(W + "rPr"), rest));
+    }
+
+    private static void Look(XElement p, LookChange change)
+    {
+        Cut(p, change.From);
+        Cut(p, change.To);
+        var at = 0;
+        foreach (var piece in Pieces(p).ToList())
+        {
+            var from = at;
+            at += piece.Text.Length;
+            if (from < change.From || at > change.To)
+                continue;
+            var run = piece.Element.Parent!;
+            if (run.Element(W + "rPr") is not { } looks)
+                run.AddFirst(looks = new XElement(W + "rPr"));
+            switch (change.Look)
+            {
+                // Hindi and Arabic letters have their own bold and italic.
+                case LetterLook.Bold: Set(looks, "b", change.On ? null : "0"); Set(looks, "bCs", change.On ? null : "0"); break;
+                case LetterLook.Italic: Set(looks, "i", change.On ? null : "0"); Set(looks, "iCs", change.On ? null : "0"); break;
+                case LetterLook.Underline: Set(looks, "u", change.On ? "single" : "none"); break;
+            }
+        }
+    }
+
+    /// <summary>Makes a place in the text the end of a run.</summary>
+    private static void Cut(XElement p, int place)
+    {
+        var at = 0;
+        foreach (var piece in Pieces(p).ToList())
+        {
+            var to = at + piece.Text.Length;
+            if (at < place && place < to)
+            {
+                var halves = Letters(piece.Text[..(place - at)]).Concat(Letters(piece.Text[(place - at)..])).ToList();
+                piece.Element.ReplaceWith(halves);
+                EndRunAfter(halves[0]);
+                return;
+            }
+            if (to == place && piece.Text.Length > 0)
+            {
+                EndRunAfter(piece.Element);
+                return;
+            }
+            at = to;
+        }
+    }
+
+    /// <summary>The properties of a run in the order Word asks for.</summary>
+    private static readonly string[] Order = ["rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike", "outline", "shadow", "emboss", "imprint",
+        "noProof", "snapToGrid", "vanish", "webHidden", "color", "spacing", "w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign",
+        "rtl", "cs", "em", "lang", "eastAsianLayout", "specVanish", "oMath"];
+
+    private static void Set(XElement looks, string name, string? value)
+    {
+        looks.Elements(W + name).Remove();
+        var made = new XElement(W + name, value is null ? null : new XAttribute(W + "val", value));
+        var place = Array.IndexOf(Order, name);
+        if (looks.Elements().LastOrDefault(e => Array.IndexOf(Order, e.Name.LocalName) is var i && i >= 0 && i < place) is { } before)
+            before.AddAfterSelf(made);
         else
-            t.ReplaceWith(Letters(text));
+            looks.AddFirst(made);
     }
 
     private static List<XElement> Letters(string text)
@@ -228,7 +222,6 @@ public static class DocxEditor
             copy.Elements(W + "rPr").Elements().Where(e => e.Name == W + "ins" || e.Name == W + "del" || e.Name == W + "rPrChange").Remove();
             made.Add(copy);
         }
-        text = Clean(text);
         if (text.Length > 0)
             made.Add(new XElement(W + "r", Looks(p.Descendants(W + "r").LastOrDefault(r => r.Elements(W + "t").Any())?.Element(W + "rPr")), Letters(text)));
         return made;
@@ -253,8 +246,4 @@ public static class DocxEditor
         else
             p.Remove();
     }
-
-    /// <summary>Line ends as one character, and none of the control characters that XML does not allow.</summary>
-    private static string Clean(string text) =>
-        string.Concat(text.ReplaceLineEndings("\n").Where(c => c is '\t' or '\n' || !char.IsControl(c) && c is not ('\uFFFE' or '\uFFFF')));
 }

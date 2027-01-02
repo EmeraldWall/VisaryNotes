@@ -47,7 +47,9 @@ public static class Scan
         // Too small, or not the shape of a sheet.
         if (area < width * height * 0.15 || count < area * 0.8 || count > area * 1.15)
             return whole;
-        return [.. corners.Select(c => (Math.Clamp(c.X / width, 0, 1), Math.Clamp(c.Y / height, 0, 1)))];
+        // A hair inside the edge, so that no line of the desk is left along the side of the page.
+        var (midX, midY) = (corners.Average(c => c.X), corners.Average(c => c.Y));
+        return [.. corners.Select(c => (Math.Clamp((midX + (c.X - midX) * 0.988) / width, 0, 1), Math.Clamp((midY + (c.Y - midY) * 0.988) / height, 0, 1)))];
     }
 
     private static byte[] Blur(byte[] light, int width, int height, int reach)

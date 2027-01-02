@@ -1,3 +1,4 @@
+using VisaryNotes.Core.Data;
 using VisaryNotes.Core.Documents;
 
 namespace VisaryNotes.Core.Tests;
@@ -136,5 +137,42 @@ public class ScanTests
             Assert.True(Scan.Light(pixels[8 * 400 + x]) > 245);
             Assert.True(Scan.Light(pixels[1 * 400 + x / 7 * 7 + 2]) < 40);
         }
+    }
+}
+
+public class MadeFileTests : IAsyncLifetime
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"vn-{Guid.NewGuid():N}.db3");
+    private LibraryRepository _repo = null!;
+
+    public Task InitializeAsync()
+    {
+        _repo = new LibraryRepository(_path);
+        return Task.CompletedTask;
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _repo.CloseAsync();
+        File.Delete(_path);
+    }
+
+    [Fact]
+    public async Task A_changed_copy_has_its_own_entry_with_the_highlights_and_later_changes_stay_in_it()
+    {
+        var first = await _repo.RecordOpenAsync("/a/1-Notice.docx", "Notice.docx", DocumentKind.Docx, addToLibrary: true);
+        await _repo.AddHighlightAsync(first.Id, new Passage("gate pass"));
+
+        var copy = await _repo.AddMadeAsync("/a/2-Notice (edited).docx", "Notice (edited).docx", DocumentKind.Docx, first.Id);
+        Assert.NotEqual(first.Id, copy.Id);
+        Assert.True(copy.Edited && copy.Named);
+        Assert.Equal("gate pass", Assert.Single(await _repo.GetHighlightsAsync(copy.Id)).Text);
+        Assert.Single(await _repo.GetHighlightsAsync(first.Id));
+
+        await _repo.ReplaceFileAsync(copy.Id, "/a/3-Notice (edited).docx");
+        var now = (await _repo.GetDocumentAsync(copy.Id))!;
+        Assert.Equal("/a/3-Notice (edited).docx", now.Uri);
+        Assert.Equal("Notice (edited).docx", now.DisplayName);
+        Assert.Equal("/a/1-Notice.docx", (await _repo.GetDocumentAsync(first.Id))!.Uri);
     }
 }

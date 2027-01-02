@@ -22,6 +22,8 @@ public sealed class SlideParagraph
     public double SpaceAfterPt { get; set; }
     /// <summary>Line height as a share of the normal one.</summary>
     public double LineHeight { get; set; } = 1;
+    /// <summary>The place of this paragraph in the file, where it can be changed. See <see cref="PptxEditor.Place"/>.</summary>
+    public int? Source { get; init; }
 
     public string Text => string.Concat(Runs.Select(r => r.Text));
 }
@@ -65,6 +67,8 @@ public sealed class SlideShape
 public sealed class Slide
 {
     public required int Number { get; init; }
+    /// <summary>The place in the file's own list of slides, which counts hidden ones too.</summary>
+    public int Place { get; init; }
     public string Title { get; set; } = "";
     /// <summary>A CSS background.</summary>
     public string Background { get; set; } = "#FFFFFF";
@@ -84,9 +88,11 @@ public sealed class Slide
     {
         var blocks = new List<Block>();
         var title = Shapes.FirstOrDefault(s => s.IsTitle && s.Text.Any(p => p.Text.Trim().Length > 0));
-        var heading = new Heading(2);
+        var lines = title?.Text.Where(p => p.Text.Trim().Length > 0).ToList();
+        // A title of several paragraphs is shown as one here, so it is changed on the slide.
+        var heading = new Heading(2) { Source = lines is [var only] ? only.Source : null };
         if (title is not null)
-            heading.Runs.Add(new Run(string.Join(' ', title.Text.Select(p => p.Text.ReplaceLineEndings(" ").Trim()).Where(t => t.Length > 0)), TextStyle.Plain));
+            heading.Runs.Add(new Run(string.Join(' ', lines!.Select(p => p.Text.ReplaceLineEndings(" ").Trim())), TextStyle.Plain));
         else if (Title.Length > 0)
             heading.Runs.Add(new Run(Title, TextStyle.Plain));
         if (heading.Runs.Count > 0)
@@ -134,7 +140,7 @@ public sealed class Slide
         {
             if (p.Text.Trim().Length == 0)
                 continue;
-            var para = new Paragraph();
+            var para = new Paragraph { Source = p.Source };
             // Colours and sizes belong to the slide's design. Bold, italics and links belong to the text.
             para.Runs.AddRange(p.Runs.Select(r => r with { Style = new TextStyle { Bold = r.Style.Bold, Italic = r.Style.Italic, Underline = r.Style.Underline, Strike = r.Style.Strike, Superscript = r.Style.Superscript, Subscript = r.Style.Subscript } }));
             if (p.Bullet is null)

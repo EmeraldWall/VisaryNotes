@@ -4,23 +4,46 @@
   'use strict';
   var config = window.vnConfig || {};
 
-  // Messages go out as one visary://msg navigation holding a JSON list. A second navigation started before the
-  // first is handled replaces it, so messages wait for each other instead of getting lost.
-  var queue = [], sending = false;
+  // Messages go out as one visary://msg navigation holding a JSON list. A second navigation started before the first
+  // is handled replaces it, and a busy phone can take long over one. So each waits until the app says it has the one
+  // before (vnGot), and is sent again when that does not come. The app knows a repeat by its number.
+  var queue = [], batch = null, turn = Math.floor(Math.random() * 1e9), again;
   function send(kind, args) {
     var m = args || {};
     m.k = kind;
     queue.push(m);
-    if (!sending) { sending = true; setTimeout(flush, 0); }
+    setTimeout(flush, 0);
   }
   function flush() {
-    if (!queue.length) { sending = false; return; }
-    var batch = JSON.stringify(queue);
+    if (batch || !queue.length) return;
+    batch = JSON.stringify(queue);
     queue = [];
-    if (window.vnSink) window.vnSink(batch);
-    else window.location.href = 'visary://msg?d=' + encodeURIComponent(batch);
-    setTimeout(flush, 40);
+    turn++;
+    go(20);
   }
+  function go(tries) {
+    if (window.vnSink) { window.vnSink(batch); window.vnGot(turn); return; }
+    window.location.href = 'visary://msg?n=' + turn + '&d=' + encodeURIComponent(batch);
+    again = setTimeout(function () { if (tries) go(tries - 1); else window.vnGot(turn); }, 500);
+  }
+  window.vnGot = function (n) {
+    if (n !== turn || !batch) return;
+    clearTimeout(again);
+    batch = null;
+    setTimeout(flush, 0);
+  };
+
+  // Where something is on the screen. The pages of a desk are made smaller with zoom, and WebViews before 128 give the
+  // places of what is inside in its own pixels, as if it were not (fit finds out which kind this is).
+  var deskZoom = 1, deskScale = 1;
+  function onScreen(box, node) {
+    var el = node && (node.nodeType === 1 ? node : node.parentNode), k = deskScale;
+    if (k === 1 || !el || !el.closest('.desk')) return box;
+    return { left: box.left * k, top: box.top * k, right: box.right * k, bottom: box.bottom * k, width: box.width * k, height: box.height * k };
+  }
+  function boxOf(el) { return onScreen(el.getBoundingClientRect(), el); }
+  function rangeBox(r) { return onScreen(r.getBoundingClientRect(), r.startContainer); }
+  function rangeBoxes(r) { return Array.prototype.map.call(r.getClientRects(), function (b) { return onScreen(b, r.startContainer); }); }
 
   function topInset() {
     return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vn-top')) || 0;
@@ -119,7 +142,7 @@
     layer.className = 'mark-boxes no-index';
     var origin = document.body.getBoundingClientRect();
     list.forEach(function (r) {
-      Array.prototype.forEach.call(r.getClientRects(), function (b) {
+      rangeBoxes(r).forEach(function (b) {
         var d = document.createElement('div');
         d.style.cssText = 'left:' + (b.left - origin.left) + 'px;top:' + (b.top - origin.top) + 'px;width:' + b.width + 'px;height:' + b.height + 'px';
         layer.appendChild(d);
@@ -162,7 +185,7 @@
     if (!spot) return null;
     for (var i = ranges.length - 1; i >= 0; i--) {
       if (!ranges[i].range.isPointInRange(spot.startContainer, spot.startOffset)) continue;
-      var boxes = ranges[i].range.getClientRects();
+      var boxes = rangeBoxes(ranges[i].range);
       for (var j = 0; j < boxes.length; j++)
         if (x >= boxes[j].left - 4 && x <= boxes[j].right + 4 && y >= boxes[j].top - 4 && y <= boxes[j].bottom + 4) return ranges[i].id;
     }
@@ -197,7 +220,7 @@
     var hit = ranges.filter(function (r) { return r.id === wanted; })[0];
     if (!hit) return;
     wanted = null;
-    var box = hit.range.getBoundingClientRect();
+    var box = rangeBox(hit.range);
     window.scrollTo(0, box.top + window.scrollY - topInset() - window.innerHeight * 0.2);
     paint('vn-find-now', [hit.range]);
     setTimeout(function () { paint('vn-find-now', []); }, 1600);
@@ -234,9 +257,16 @@
     if (cell) send('cell', { s: +active.getAttribute('data-page'), r: +cell.closest('[data-row]').getAttribute('data-row'), c: +cell.getAttribute('data-c') });
     var p = !isBook && e.target.closest('[data-p]');
     if (!p && !isBook) {
-      // A tap beside the text of a list item or a table cell means its paragraph.
-      var box = e.target.closest('li,td,th,dt,dd');
-      p = box && box.querySelector('[data-p]');
+      // On a slide another shape can lie over the text.
+      document.elementsFromPoint(e.clientX, e.clientY).some(function (x) { return (p = x.closest('[data-p]')); });
+    }
+    if (!p && !isBook) {
+      // A tap beside the text of a list item, a table cell or a box on a slide means the paragraph nearest to it.
+      var box = e.target.closest('li,td,th,dt,dd,.sh'), least = Infinity;
+      if (box) box.querySelectorAll('[data-p]').forEach(function (x) {
+        var r = boxOf(x), far = Math.max(r.top - e.clientY, e.clientY - r.bottom, 0);
+        if (far < least) { least = far; p = x; }
+      });
     }
     if (p) send('edit', { p: +p.getAttribute('data-p') });
   }
@@ -249,13 +279,8 @@
 
   // Signing and writing on a PDF. Every mark is kept as data in fractions of its page (PageStamps.cs says what is in
   // it), so it means the same place on the screen and in the file. The app keeps the history and saves.
-  var stamps = [], marking = false, pen = null, chosen = -1, deskZoom = 1;
+  var stamps = [], marking = false, pen = null, chosen = -1;
   var INKS = ['1A3E8C', '111111', 'C0261C'];
-  // A page's place on the screen. Older WebViews give places inside a zoomed page in its own pixels.
-  function pageBox(page) {
-    var r = page.getBoundingClientRect(), k = parseFloat(page.getAttribute('data-w')) * 96 / 25.4 * deskZoom / (r.width || 1);
-    return { left: r.left * k, top: r.top * k, width: r.width * k, height: r.height * k };
-  }
   function shapeOf(page) { return parseFloat(page.getAttribute('data-w')) / parseFloat(page.getAttribute('data-h')); }
   function svgOf(s, page) {
     var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), wide = s.w / s.h * shapeOf(page) * 100;
@@ -342,8 +367,8 @@
   // A new mark lands in the middle of what is in sight, on the page that is there. a: its width for a height of 1.
   window.vnStampAdd = function (s) {
     var mid = window.innerHeight * 0.45, page = pages[0];
-    pages.forEach(function (p) { if (pageBox(p).top < mid) page = p; });
-    var box = pageBox(page), fit = Math.min(1, window.innerWidth / box.width);
+    pages.forEach(function (p) { if (boxOf(p).top < mid) page = p; });
+    var box = boxOf(page), fit = Math.min(1, window.innerWidth / box.width);
     s.p = +page.getAttribute('data-page');
     s.c = s.c || INKS[0];
     if (s.t === 'text') { s.s *= fit; s.w = 0.02; s.h = s.s * 1.25 * shapeOf(page); }
@@ -368,7 +393,7 @@
     // mark between its buttons can still be taken hold of.
     var below = document.elementFromPoint(e.clientX, e.clientY) || e.target, page = below.closest('.pdf-page');
     if (pen && page) {
-      var b = pageBox(page), live = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      var b = boxOf(page), live = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       live.setAttribute('class', 'live');
       live.setAttribute('viewBox', '0 0 ' + b.width + ' ' + b.height);
       live.innerHTML = '<polyline fill="none" stroke="#' + pen.c + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
@@ -384,7 +409,7 @@
     if (i !== chosen) choose(i);
     page = pageElement(s.p);
     var own = page.querySelector('.stamp[data-i="' + i + '"]');
-    hold = { stamp: s, size: name === 'size', box: pageBox(page), x: e.clientX, y: e.clientY, was: JSON.parse(JSON.stringify(s)),
+    hold = { stamp: s, size: name === 'size', box: boxOf(page), x: e.clientX, y: e.clientY, was: JSON.parse(JSON.stringify(s)),
       w: own.offsetWidth / page.offsetWidth, h: own.offsetHeight / page.offsetHeight };
   }, true);
   document.addEventListener('pointermove', function (e) {
@@ -452,7 +477,7 @@
   var near = '', KEEP = 4;
   function pageAt(y) {
     var lo = 0, hi = pages.length - 1;
-    while (lo < hi) { var mid = (lo + hi) >> 1; if (pages[mid].getBoundingClientRect().bottom > y) hi = mid; else lo = mid + 1; }
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (boxOf(pages[mid]).bottom > y) hi = mid; else lo = mid + 1; }
     return lo;
   }
   function askPages() {
@@ -505,7 +530,7 @@
   window.vnPageFlow = function (n, html) {
     var page = pageElement(n);
     if (!page || page.hasAttribute('data-ready')) return;
-    var body = page.querySelector('.flow-body'), above = page.getBoundingClientRect().bottom < 0, height = page.offsetHeight;
+    var body = page.querySelector('.flow-body'), above = boxOf(page).bottom < 0, height = page.offsetHeight;
     body.innerHTML = html;
     page.setAttribute('data-ready', '');
     // A page filled in above the reader must not push the text they are reading. The browser's own correction is off
@@ -516,11 +541,18 @@
     askPages();
     repaintSoon();
   };
+  // A slide after its text was changed. One that is not filled in yet gets the new text when its turn comes.
+  window.vnPageAgain = function (n, html) {
+    var page = pageElement(n);
+    if (!page || !page.hasAttribute('data-ready')) return;
+    page.querySelector('.flow-body').innerHTML = html;
+    repaintSoon();
+  };
   // The place asked for. A page that is not filled in yet has the wrong height, so the place is taken again once it
   // is, unless the reader has moved on by then.
   var goal = null;
   function scrollToPage(n, part) {
-    var box = pageElement(n).getBoundingClientRect();
+    var box = boxOf(pageElement(n));
     window.scrollTo(0, box.top + window.scrollY - topInset() - 8 + part * box.height);
   }
   window.vnGoPage = function (n, part) {
@@ -555,7 +587,7 @@
     if (find || !wanted) paint('vn-find-now', now);
     if (find && now.length && find.scroll) {
       find.scroll = false;
-      var box = now[0].getBoundingClientRect();
+      var box = rangeBox(now[0]);
       if (box.top < topInset() + 16 || box.bottom > window.innerHeight * 0.7)
         window.scrollTo(0, box.top + window.scrollY - topInset() - window.innerHeight * 0.25);
     }
@@ -660,7 +692,7 @@
       var tab = e.target.closest('.tabs button');
       if (tab) { e.preventDefault(); showSheet(+tab.getAttribute('data-tab')); return; }
       var row = e.target.closest('.grid [data-row]');
-      if (row && !window.getSelection().toString()) {
+      if (row && !editing && !window.getSelection().toString()) {
         e.preventDefault();
         var id = markAt(e.clientX, e.clientY);
         if (id !== null) send('mark', { i: id });
@@ -681,6 +713,9 @@
     var pagePx = parseFloat(desk.getAttribute('data-page-width-mm')) * 96 / 25.4;
     if (!pagePx) return;
     desk.style.zoom = deskZoom = Math.min(1, (w - 16) / pagePx);
+    var first = desk.querySelector('.page');
+    var shown = first ? first.getBoundingClientRect().width / (parseFloat(first.style.width) * 96 / 25.4) : deskZoom;
+    deskScale = Math.abs(shown - 1) < Math.abs(shown - deskZoom) ? deskZoom : 1;
     // What is pressed on a page keeps its size on the screen.
     document.documentElement.style.setProperty('--un', 1 / deskZoom);
   }
@@ -705,7 +740,7 @@
   };
   window.vnGoHeading = function (i) {
     var h = heads()[i];
-    if (h) window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - topInset() - 8);
+    if (h) window.scrollTo(0, boxOf(h).top + window.scrollY - topInset() - 8);
   };
 
   // Reading position from 0 to 1. In a paged document it counts pages, so it means the same place in both views and
@@ -721,7 +756,7 @@
     }
     if (max <= 0 || window.scrollY >= max - 2) return 1;
     if (!pages.length) return window.scrollY / max;
-    var y = topInset() + 8, i = pageAt(y), box = pages[i].getBoundingClientRect();
+    var y = topInset() + 8, i = pageAt(y), box = boxOf(pages[i]);
     return Math.min(1, (i + Math.max(0, Math.min(1, (y - box.top) / Math.max(1, box.height)))) / pages.length);
   }
   window.vnScrollTo = function (f) {

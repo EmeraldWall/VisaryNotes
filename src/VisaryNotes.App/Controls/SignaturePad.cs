@@ -15,8 +15,13 @@ public sealed class SignaturePad : Grid
     {
         _paper.Drawable = new Ink(_strokes);
         SemanticProperties.SetDescription(_paper, T("Your signature"));
-        _paper.StartInteraction += (_, e) => Add(e.Touches[0], starts: true);
-        _paper.DragInteraction += (_, e) => Add(e.Touches[0], starts: false);
+#if ANDROID
+        _paper.HandlerChanged += (_, _) =>
+        {
+            if (_paper.Handler?.PlatformView is Android.Views.View view)
+                view.Touch += OnTouch;
+        };
+#endif
         var clear = Pressable.Quiet(Icons.Make(Icons.Undo), T("Remove the last stroke"), () =>
         {
             if (_strokes.Count > 0)
@@ -31,13 +36,34 @@ public sealed class SignaturePad : Grid
         this.Add(clear, 1);
     }
 
-    private void Add(PointF point, bool starts)
+#if ANDROID
+    /// <summary>
+    /// Every point the screen recorded, also those between two frames. A signature is quick, and with one point per
+    /// frame its curves turn into corners.
+    /// </summary>
+    private void OnTouch(object? sender, Android.Views.View.TouchEventArgs e)
     {
-        if (starts || _strokes.Count == 0)
-            _strokes.Add([]);
-        _strokes[^1].Add(point);
+        if (e.Event is not { } touch || sender is not Android.Views.View view)
+            return;
+        e.Handled = true;
+        var density = view.Resources?.DisplayMetrics?.Density ?? 1;
+        switch (touch.ActionMasked)
+        {
+            case Android.Views.MotionEventActions.Down:
+                view.Parent?.RequestDisallowInterceptTouchEvent(true);
+                _strokes.Add([]);
+                break;
+            case Android.Views.MotionEventActions.Move or Android.Views.MotionEventActions.Up when _strokes.Count > 0:
+                break;
+            default:
+                return;
+        }
+        for (var i = 0; i < touch.HistorySize; i++)
+            _strokes[^1].Add(new PointF(touch.GetHistoricalX(i) / density, touch.GetHistoricalY(i) / density));
+        _strokes[^1].Add(new PointF(touch.GetX() / density, touch.GetY() / density));
         _paper.Invalidate();
     }
+#endif
 
     /// <summary>The signature as a mark for a page, or null when nothing was drawn.</summary>
     public string? Mark => PageStamps.Signature(_strokes.Select(s => (IReadOnlyList<double>)s.SelectMany(p => new[] { (double)p.X, p.Y }).ToList()).ToList());

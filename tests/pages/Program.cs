@@ -16,6 +16,7 @@ switch (args[0])
 {
     case "--corpus": return Corpus(args[1]);
     case "--cells": return Cells(args[1], args[2], args[3..]);
+    case "--texts": return Texts(args[1], args[2]);
     case "--marks": return Marks(args[1], args[2]);
     case "--stamps": File.WriteAllBytes(args[3], PdfMarker.Apply(File.ReadAllBytes(args[1]), PageStamps.Read(File.ReadAllText(args[2])))); return 0;
     case "--print":
@@ -90,6 +91,35 @@ static int Cells(string file, string output, string[] changes)
     Console.WriteLine($"{watch.ElapsedMilliseconds} ms, {done.Unknown} left to Excel");
     File.WriteAllBytes(output, done.File);
     return 0;
+}
+
+// Every text that can be tapped in a Word or PowerPoint file must be the one the editor changes. Writes a copy in which
+// each has a mark in front and every second one is bold, for another program to open.
+static int Texts(string file, string output)
+{
+    var bytes = File.ReadAllBytes(file);
+    LoadedDocument Open(byte[] b) => DocumentLoader.Load(new MemoryStream(b), Path.GetFileName(file));
+    using var doc = Open(bytes);
+    HashSet<int> Places(LoadedDocument d) => System.Text.RegularExpressions.Regex.Matches(
+        string.Concat(new[] { ViewMode.Original, ViewMode.Reading }.Select(m => d.Html(m, new ReaderSettings(ThemeCatalog.Get("Daylight"))) + string.Concat(Enumerable.Range(1, d.PageCount).Select(p => d.PageHtml(p, m))))),
+        " data-p=\"(\\d+)\"").Select(m => int.Parse(m.Groups[1].Value)).ToHashSet();
+    var (problems, n) = (0, 0);
+    var edits = new List<TextEdit>();
+    foreach (var place in Places(doc).Order())
+    {
+        var text = TextEditor.TextOf(doc.Kind, bytes, place);
+        if (TextEditor.LooksOf(doc.Model!, place, text.Length) is null)
+            Console.WriteLine($"note: looks of {place} are not known: {text}");
+        edits.Add(new TextEdit(TextChange.Replace, place, "\u00bb" + text, n++ % 2 == 0 ? [new LookChange(0, text.Length + 1, LetterLook.Bold, true)] : null));
+    }
+    var made = TextEditor.Apply(doc.Kind, bytes, edits);
+    File.WriteAllBytes(output, made);
+    using var after = Open(made);
+    foreach (var e in edits)
+        if (TextEditor.TextOf(doc.Kind, made, e.Paragraph) != e.Text || TextEditor.LooksOf(after.Model!, e.Paragraph, e.Text.Length) is { } looks && e.Looks is not null && looks.Any(l => (l & LetterLook.Bold) == 0))
+            Console.WriteLine($"PROBLEM {e.Paragraph}: {e.Text}", problems++);
+    Console.WriteLine($"{Path.GetFileName(file)}: {edits.Count} texts, {problems} problem(s)");
+    return problems == 0 ? 0 : 1;
 }
 
 static int Corpus(string folder)

@@ -1,3 +1,4 @@
+using VisaryNotes.Core.Documents;
 using Microsoft.Maui.Controls.Shapes;
 using VisaryNotes.App.Services;
 using VisaryNotes.Core.Localization;
@@ -84,6 +85,26 @@ public static class BottomSheet
     public static async Task<(string Text, int Option)?> WriteAsync(ContentPage page, string title, string initial, string accept, string placeholder = "",
         string? message = null, params (string Icon, string Label)[] options)
     {
+        var editor = LongText(page, title, initial, placeholder);
+        var result = await ShowAsync(page, title, message, options.Select(o => new Choice(o.Label, o.Icon)).ToList(), accept, T("Cancel"), new Field { Content = editor });
+        editor.PutAway();
+        return result == Cancelled ? null : (editor.Text ?? "", result == Accepted ? -1 : result);
+    }
+
+    /// <summary>The same with buttons for bold, italic and underline. Returns how each letter looks too.</summary>
+    public static async Task<(string Text, LetterLook[] Looks, int Option)?> WriteAsync(ContentPage page, string title, string initial, LetterLook[] looks, string accept, string placeholder,
+        params (string Icon, string Label)[] options)
+    {
+        var editor = LongText(page, title, initial, placeholder);
+        var buttons = new LookButtons(editor, looks);
+        var body = new VerticalStackLayout { Spacing = ThemeCatalog.Token("space", "sp-2"), Children = { new Field { Content = editor }, buttons } };
+        var result = await ShowAsync(page, title, null, options.Select(o => new Choice(o.Label, o.Icon)).ToList(), accept, T("Cancel"), body);
+        editor.PutAway();
+        return result == Cancelled ? null : (editor.Text ?? "", buttons.Looks, result == Accepted ? -1 : result);
+    }
+
+    private static Editor LongText(ContentPage page, string title, string initial, string placeholder)
+    {
         var editor = new Editor { Text = initial, Placeholder = placeholder, AutoSize = EditorAutoSizeOption.TextChanges, MaximumHeightRequest = Math.Max(120, page.Height * 0.25) };
         SemanticProperties.SetDescription(editor, title);
         editor.Loaded += (_, _) =>
@@ -91,9 +112,7 @@ public static class BottomSheet
             editor.Focus();
             editor.CursorPosition = editor.Text?.Length ?? 0;
         };
-        var result = await ShowAsync(page, title, message, options.Select(o => new Choice(o.Label, o.Icon)).ToList(), accept, T("Cancel"), new Field { Content = editor });
-        editor.PutAway();
-        return result == Cancelled ? null : (editor.Text ?? "", result == Accepted ? -1 : result);
+        return editor;
     }
 
     /// <summary>A place to sign with the finger. Returns the signature as a mark for a page, or null.</summary>

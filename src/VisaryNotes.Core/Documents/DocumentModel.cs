@@ -5,6 +5,25 @@ namespace VisaryNotes.Core.Documents;
 /// </summary>
 public sealed class Document
 {
+    /// <summary>The paragraph or heading at a place of the file, among some blocks and all they hold.</summary>
+    public static Block? ParagraphAt(IEnumerable<Block> blocks, int source)
+    {
+        foreach (var b in blocks)
+        {
+            var found = b switch
+            {
+                Heading h => h.Source == source ? h : null,
+                Paragraph p => p.Source == source ? p : null,
+                ListBlock l => l.Items.Select(i => ParagraphAt(i, source)).FirstOrDefault(x => x is not null),
+                TableBlock t => t.Rows.SelectMany(r => r).Select(c => ParagraphAt(c.Blocks, source)).FirstOrDefault(x => x is not null),
+                _ => (Block?)null
+            };
+            if (found is not null)
+                return found;
+        }
+        return null;
+    }
+
     public string Title { get; set; } = "";
     public string? Author { get; set; }
     public DocumentFormat Format { get; set; }

@@ -62,7 +62,7 @@ internal sealed class OfficePackage : IDisposable
     /// </summary>
     public static byte[] Replace(byte[] file, IReadOnlyDictionary<string, XElement?> parts)
     {
-        var copy = new MemoryStream();
+        var copy = new MemoryStream(file.Length + 65536);
         copy.Write(file);
         using (var zip = new ZipArchive(copy, ZipArchiveMode.Update, leaveOpen: true))
             foreach (var entry in zip.Entries.ToList())

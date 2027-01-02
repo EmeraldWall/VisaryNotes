@@ -24,7 +24,7 @@ ICONS = {
     'MoreVertical': 'more_vertical', 'Notes': 'note', 'Pin': 'pin', 'Plus': 'add', 'Preview': 'book_open', 'Previous': 'chevron_left',
     'Quote': 'text_quote', 'Redo': 'arrow_redo', 'RemoveReminder': 'alert_off', 'Rename': 'rename', 'Restore': 'arrow_counterclockwise',
     'Save': 'save', 'Search': 'search', 'Select': 'multiselect_ltr', 'Send': 'send', 'Settings': 'settings', 'Share': 'share_android',
-    'Shield': 'shield', 'TextSize': 'text_font_size', 'Theme': 'dark_theme', 'Undo': 'arrow_undo', 'Unpin': 'pin_off', 'Up': 'chevron_up',
+    'Shield': 'shield', 'TextSize': 'text_font_size', 'Theme': 'dark_theme', 'Underline': 'text_underline', 'Undo': 'arrow_undo', 'Unpin': 'pin_off', 'Up': 'chevron_up',
 }
 
 folder = sys.argv[1]

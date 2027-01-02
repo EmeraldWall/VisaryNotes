@@ -103,7 +103,7 @@ public static class SlideRenderer
                 sb.Append('>');
                 foreach (var p in cell.Blocks.OfType<Paragraph>())
                 {
-                    sb.Append("<div").Append(p.Style.Align is TextAlign.Center ? " style=\"text-align:center\"" : p.Style.Align is TextAlign.End ? " style=\"text-align:right\"" : "").Append('>');
+                    sb.Append("<div").Append(HtmlRenderer.Place(p.Source)).Append(p.Style.Align is TextAlign.Center ? " style=\"text-align:center\"" : p.Style.Align is TextAlign.End ? " style=\"text-align:right\"" : "").Append('>');
                     Runs(p.Runs, sb);
                     sb.Append("</div>");
                 }
@@ -117,7 +117,7 @@ public static class SlideRenderer
     private static void Paragraph(SlideParagraph p, StringBuilder sb)
     {
         var size = p.Runs.Count == 0 ? 18 : p.Runs.Max(r => r.Style.FontSizePt ?? 18);
-        sb.Append(CultureInfo.InvariantCulture, $"<div class=\"p\" style=\"font-size:{size:0.##}pt;line-height:{p.LineHeight * 1.2:0.###}");
+        sb.Append(CultureInfo.InvariantCulture, $"<div class=\"p\"{HtmlRenderer.Place(p.Source)} style=\"font-size:{size:0.##}pt;line-height:{p.LineHeight * 1.2:0.###}");
         if (p.Align != TextAlign.Start)
             sb.Append(";text-align:").Append(p.Align switch { TextAlign.Center => "center", TextAlign.End => "right", _ => "justify" });
         if (p.IndentPt != 0) sb.Append(CultureInfo.InvariantCulture, $";padding-left:{Math.Max(0, p.IndentPt):0.#}pt");

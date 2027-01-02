@@ -34,7 +34,7 @@ Notes can be shared as a Word file, plain text, Markdown or a web page.
 
 On a PDF you can put your signature, a tick, the date or any text, or draw with your finger. You can also turn, move, delete and extract its pages, and join several PDFs into one.
 
-In a Word file you can change the words, and in an Excel file the cells. Totals and most other formulas are worked out again straight away. If one needs Excel for that, the app tells you.
+In a Word or PowerPoint file you can change the words, add and delete lines, and make text bold, italic or underlined. In an Excel file you can change the cells. Totals and most other formulas are worked out again straight away. If one needs Excel for that, the app tells you.
 
 The file you were sent is never changed. Your version is saved next to it as a copy.
 
@@ -52,7 +52,7 @@ This also means nobody else keeps a copy. Save a backup from Settings now and th
 
 ## What it cannot do
 
-- It does not edit PowerPoint files, or the text that is already in a PDF. In Word and Excel files it changes words and cells, but not pictures, charts or the layout.
+- It does not edit the text that is already in a PDF. In Word, PowerPoint and Excel files it changes words and cells, but not pictures, charts or the layout, and it cannot add slides.
 - It cannot search or select text in a scanned PDF, because a scan is only a picture of the page.
 - It opens files that have a password if you know the password, but it cannot change them.
 - It does not sync between phones.

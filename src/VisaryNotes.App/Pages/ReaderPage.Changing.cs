@@ -8,7 +8,7 @@ using static VisaryNotes.Core.Localization.L;
 namespace VisaryNotes.App.Pages;
 
 /// <summary>
-/// Changing the open document: the text of a Word file, the cells of an Excel file, and signing or writing on a PDF.
+/// Changing the open document: the text of a Word or PowerPoint file, the cells of an Excel file, and signing or writing on a PDF.
 /// Nothing is written until Save, and then into a copy, so the file that was received stays as it came.
 /// </summary>
 public partial class ReaderPage
@@ -36,7 +36,7 @@ public partial class ReaderPage
     private bool IsPdf => _opened?.Document.Pdf is not null;
 
     /// <summary>A copy of a protected file would have no password any more, so those are left alone.</summary>
-    private bool CanChange => _opened is { Password: null, Document.Kind: DocumentKind.Docx or DocumentKind.Xlsx or DocumentKind.Pdf };
+    private bool CanChange => _opened is { Password: null, Document.Kind: DocumentKind.Docx or DocumentKind.Pptx or DocumentKind.Xlsx or DocumentKind.Pdf };
 
     private string ChangeLabel => IsPdf ? T("Sign or write on the page") : _opened!.Document.IsSheet ? T("Change cells") : T("Change the text");
 
@@ -54,7 +54,7 @@ public partial class ReaderPage
                 if (IsPdf)
                     PdfOrganizer.PagesOf(bytes);
                 else if (!opened.Document.IsSheet)
-                    DocxEditor.Apply(bytes, []);
+                    TextEditor.Apply(opened.Document.Kind, bytes, []);
             });
         }
         catch (Exception ex)
@@ -111,7 +111,7 @@ public partial class ReaderPage
         {
             ToolRow.Add(new Label
             {
-                Text = _opened!.Document.IsSheet ? T("Tap a cell to change it") : T("Tap a paragraph to change it"),
+                Text = _opened!.Document.IsSheet ? T("Tap a cell to change it") : _opened.Document.IsSlides ? T("Tap a text to change it") : T("Tap a paragraph to change it"),
                 Style = (Style)Application.Current!.Resources["Second"],
                 HorizontalTextAlignment = TextAlignment.Center,
                 VerticalOptions = LayoutOptions.Center,
@@ -161,22 +161,45 @@ public partial class ReaderPage
         Top.Trailing = new HorizontalStackLayout { Children = { undo, save } };
     }
 
-    // Word and Excel
+    // Word, PowerPoint and Excel
 
     private async Task EditParagraphAsync(int paragraph)
     {
-        if (_work is not { } work || _applying)
+        if (_work is not { } work || _opened is not { } opened || _applying)
             return;
-        var text = DocxEditor.TextOf(work.Now, paragraph);
-        if (await BottomSheet.WriteAsync(this, T("Change the text"), text, T("Done"), T("Text of the paragraph"), null,
-                (Icons.Plus, T("Add a paragraph below")), (Icons.Delete, T("Delete this paragraph"))) is not var (typed, option))
-            return;
+        var (kind, now) = (opened.Document.Kind, work.Now);
+        var text = await Task.Run(() => TextEditor.TextOf(kind, now, paragraph));
+        (string Icon, string Label)[] options = [(Icons.Plus, T("Add a paragraph below")), (Icons.Delete, T("Delete this paragraph"))];
+        var looks = TextEditor.LooksOf(opened.Document.Model!, paragraph, text.Length);
+        LetterLook[]? wanted = null;
+        string typed;
+        int option;
+        if (looks is null)
+        {
+            if (await BottomSheet.WriteAsync(this, T("Change the text"), text, T("Done"), T("Text of the paragraph"), null, options) is not { } plain)
+                return;
+            (typed, option) = plain;
+        }
+        else
+        {
+            if (await BottomSheet.WriteAsync(this, T("Change the text"), text, looks, T("Done"), T("Text of the paragraph"), options) is not { } rich)
+                return;
+            (typed, wanted, option) = rich;
+        }
         if (option == 1)
         {
             await ApplyAsync(w => w.Texts.Add(new TextEdit(TextChange.Delete, paragraph)));
             return;
         }
-        if (typed != text && !await ApplyAsync(w => w.Texts.Add(new TextEdit(TextChange.Replace, paragraph, typed)), paragraph))
+        // New letters take the look of those beside them in the file, so what differs is known only once they are in it.
+        var changes = wanted is null || !wanted.Concat(looks!).Any(l => l != 0) ? [] : await Task.Run(() =>
+        {
+            if (typed == text)
+                return TextEditor.Changes(looks!, wanted);
+            var with = DocumentLoader.Load(new MemoryStream(TextEditor.Apply(kind, now, [new TextEdit(TextChange.Replace, paragraph, typed)])), opened.Entry.DisplayName).Model!;
+            return TextEditor.LooksOf(with, paragraph, typed.Length) is { } first ? TextEditor.Changes(first, wanted) : [];
+        });
+        if ((typed != text || changes.Count > 0) && !await ApplyAsync(w => w.Texts.Add(new TextEdit(TextChange.Replace, paragraph, typed, changes)), paragraph))
             return;
         if (option == 0 && await BottomSheet.WriteAsync(this, T("New paragraph"), "", T("Add"), T("Text of the paragraph")) is { Text.Length: > 0 } added)
             await ApplyAsync(w => w.Texts.Add(new TextEdit(TextChange.AddBelow, paragraph, added.Text)));
@@ -209,7 +232,7 @@ public partial class ReaderPage
             var (bytes, unknown, doc) = await Task.Run(() =>
             {
                 var sheet = opened.Document.IsSheet;
-                var edited = sheet ? XlsxEditor.Apply(work.Original, work.Cells) : new SheetEdit(DocxEditor.Apply(work.Original, work.Texts), 0);
+                var edited = sheet ? XlsxEditor.Apply(work.Original, work.Cells) : new SheetEdit(TextEditor.Apply(opened.Document.Kind, work.Original, work.Texts), 0);
                 return (edited.File, edited.Unknown, DocumentLoader.Load(new MemoryStream(edited.File), opened.Entry.DisplayName));
             });
             if (_closed || _work != work)
@@ -225,6 +248,13 @@ public partial class ReaderPage
                     await Web.CallAsync("vnRowsAgain");
                 else
                     await RenderAsync();
+            }
+            else if (doc.IsSlides)
+            {
+                // The step that was taken, or taken back, says which slide it was on.
+                var place = (work.Texts.Count > texts.Count ? work.Texts : texts)[^1].Paragraph;
+                if (doc.Model!.Slides.FirstOrDefault(s => s.Place == PptxEditor.SlideOf(place)) is { } slide)
+                    await Web.CallAsync("vnPageAgain", slide.Number, await Task.Run(() => doc.PageHtml(slide.Number, _mode)));
             }
             else if (paragraph >= 0 && HtmlRenderer.Paragraph(doc.Model!, paragraph, _mode) is { } html)
             {

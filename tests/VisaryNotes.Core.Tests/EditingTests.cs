@@ -126,6 +126,132 @@ public class WordEditingTests
     }
 }
 
+public class LetterLookTests
+{
+    private const string Body = """<w:p><w:r><w:t xml:space="preserve">Pay </w:t></w:r><w:r><w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr><w:t>Rs 500</w:t><w:tab/><w:t>today</w:t></w:r></w:p>""";
+
+    private static string Shown(byte[] file, LetterLook look)
+    {
+        var doc = DocxReader.Read(new MemoryStream(file), "a.docx");
+        var text = DocxEditor.TextOf(file, 0);
+        return string.Concat(TextEditor.LooksOf(doc, 0, text.Length)!.Select((l, i) => (l & look) != 0 ? text[i] : '_'));
+    }
+
+    [Fact]
+    public void Words_are_made_bold_italic_and_underlined_and_back()
+    {
+        var file = DocxReaderTests.MinimalDocx(Body);
+        Assert.Equal("____Rs 500\ttoday", Shown(file, LetterLook.Bold));
+        var done = DocxEditor.Apply(file, [new TextEdit(TextChange.Replace, 0, "Pay Rs 500\ttoday", [new(0, 3, LetterLook.Bold, true), new(7, 12, LetterLook.Bold, false), new(2, 6, LetterLook.Underline, true), new(0, 16, LetterLook.Italic, true)])]);
+        Assert.Equal("Pay Rs 500\ttoday", DocxEditor.TextOf(done, 0));
+        Assert.Equal("Pay_Rs _____oday", Shown(done, LetterLook.Bold));
+        Assert.Equal("__y Rs__________", Shown(done, LetterLook.Underline));
+        Assert.Equal("Pay Rs 500\ttoday", Shown(done, LetterLook.Italic));
+    }
+
+    [Fact]
+    public void Word_gets_the_properties_of_a_run_in_the_order_it_asks_for()
+    {
+        var done = DocxEditor.Apply(DocxReaderTests.MinimalDocx(Body), [new TextEdit(TextChange.Replace, 0, "Pay Rs 500\ttoday", [new(4, 10, LetterLook.Underline, true), new(4, 10, LetterLook.Italic, true)])]);
+        using var zip = new ZipArchive(new MemoryStream(done));
+        Assert.Contains("<w:b /><w:i /><w:iCs /><w:color w:val=\"FF0000\" /><w:u w:val=\"single\" />", new StreamReader(zip.GetEntry("word/document.xml")!.Open()).ReadToEnd());
+    }
+
+    [Fact]
+    public void Random_looks_are_shown_as_asked_and_leave_the_text_alone()
+    {
+        var random = new Random(7);
+        foreach (var (kind, name) in new[] { (DocumentKind.Docx, "sample.docx"), (DocumentKind.Pptx, "lecture.pptx") })
+        {
+            var file = Fixture.Bytes(name);
+            var doc = DocumentLoader.Load(new MemoryStream(file), name).Model!;
+            var places = kind == DocumentKind.Docx
+                ? doc.Blocks.Select(b => (b as Paragraph)?.Source ?? (b as Heading)?.Source).OfType<int>().ToList()
+                : doc.Slides.SelectMany(s => s.Shapes).SelectMany(s => s.Text).Select(p => p.Source).OfType<int>().ToList();
+            Assert.NotEmpty(places);
+            for (var i = 0; i < 60; i++)
+            {
+                var place = places[random.Next(places.Count)];
+                var text = TextEditor.TextOf(kind, file, place);
+                if (TextEditor.LooksOf(doc, place, text.Length) is not { } now)
+                    continue;
+                var wanted = now.Select(l => random.Next(4) == 0 ? (LetterLook)random.Next(8) : l).ToArray();
+                var done = TextEditor.Apply(kind, file, [new TextEdit(TextChange.Replace, place, text, TextEditor.Changes(now, wanted))]);
+                Assert.Equal(text, TextEditor.TextOf(kind, done, place));
+                Assert.Equal(wanted, TextEditor.LooksOf(DocumentLoader.Load(new MemoryStream(done), name).Model!, place, text.Length));
+            }
+        }
+    }
+}
+
+public class SlideEditingTests
+{
+    private static readonly byte[] Lecture = Fixture.Bytes("lecture.pptx");
+
+    private static List<(int Source, string Text)> All(byte[] file)
+    {
+        var all = new List<(int, string)>();
+        foreach (var shape in DocumentLoader.Load(new MemoryStream(file), "a.pptx").Model!.Slides.SelectMany(s => s.Shapes))
+        {
+            all.AddRange(shape.Text.Where(p => p.Source is not null).Select(p => (p.Source!.Value, p.Text)));
+            all.AddRange(shape.Table?.Rows.SelectMany(r => r).SelectMany(c => c.Blocks.OfType<Paragraph>()).Where(p => p.Source is not null).Select(p => (p.Source!.Value, p.Text)) ?? []);
+        }
+        return all;
+    }
+
+    [Fact]
+    public void The_editor_and_the_reader_see_the_same_text()
+    {
+        var all = All(Lecture);
+        Assert.True(all.Count > 10);
+        Assert.Equal(all.Count, all.Select(p => p.Source).Distinct().Count());
+        Assert.All(all, p => Assert.Equal(p.Text, PptxEditor.TextOf(Lecture, p.Source)));
+    }
+
+    [Fact]
+    public void Random_changes_always_give_the_text_that_was_typed()
+    {
+        var random = new Random(5);
+        var places = All(Lecture);
+        for (var i = 0; i < 120; i++)
+        {
+            var (source, text) = places[random.Next(places.Count)];
+            var from = random.Next(text.Length + 1);
+            var to = random.Next(from, Math.Min(text.Length, from + 12) + 1);
+            var typed = text[..from] + new[] { "", "é", "नमस्ते", "two words", "a\nb", "\n", "😀" }[random.Next(7)] + text[to..];
+            var after = All(PptxEditor.Apply(Lecture, [new TextEdit(TextChange.Replace, source, typed)])).ToDictionary(p => p.Source, p => p.Text);
+            // A box whose only text is gone is not shown any more.
+            Assert.Equal(typed.Trim(), after.GetValueOrDefault(source, "").Trim());
+            Assert.All(places.Where(p => p.Source != source && after.ContainsKey(p.Source)), p => Assert.Equal(p.Text, after[p.Source]));
+        }
+    }
+
+    [Fact]
+    public void Lines_are_added_and_deleted_on_their_slide_and_undone_by_leaving_the_step_out()
+    {
+        var doc = DocumentLoader.Load(new MemoryStream(Lecture), "a.pptx").Model!;
+        var body = doc.Slides[1].Shapes.First(s => s.IsContent && !s.IsTitle && s.Text.Count > 2);
+        var first = body.Text[0];
+        var done = PptxEditor.Apply(Lecture, [new TextEdit(TextChange.AddBelow, first.Source!.Value, "Water"), new TextEdit(TextChange.Delete, first.Source.Value)]);
+        var after = DocumentLoader.Load(new MemoryStream(done), "a.pptx").Model!;
+        var changed = after.Slides[1].Shapes.First(s => s.IsContent && !s.IsTitle && s.Text.Count > 2).Text;
+        Assert.Equal(body.Text.Count, changed.Count);
+        Assert.Equal(("Water", first.Bullet, first.Runs[0].Style.FontSizePt), (changed[0].Text, changed[0].Bullet, changed[0].Runs[0].Style.FontSizePt));
+        using var before = new ZipArchive(new MemoryStream(Lecture));
+        using var now = new ZipArchive(new MemoryStream(done));
+        Assert.Single(before.Entries, e => e.Crc32 != now.GetEntry(e.FullName)!.Crc32);
+    }
+
+    [Fact]
+    public void Each_line_can_be_tapped_in_both_views()
+    {
+        using var doc = Fixture.Load("lecture.pptx");
+        var place = doc.Model!.Slides[1].Shapes.First(s => s.IsTitle).Text[0].Source;
+        Assert.Contains($"data-p=\"{place}\"", doc.PageHtml(2, ViewMode.Original));
+        Assert.Contains($"data-p=\"{place}\"", doc.PageHtml(2, ViewMode.Reading));
+    }
+}
+
 public class SheetEditingTests
 {
     private static readonly byte[] Marks = Fixture.Bytes("marks.xlsx");

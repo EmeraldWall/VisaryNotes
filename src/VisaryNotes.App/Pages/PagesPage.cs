@@ -23,6 +23,8 @@ public sealed class PageTile(PdfPagePick pick) : INotifyPropertyChanged
     public Color Edge => ThemeService.Res(IsChosen ? "Accent" : "Hair");
     public Color Back => ThemeService.Res(IsChosen ? "Fill" : "Base");
     public double EdgeWidth => IsChosen ? 3 : 1;
+    /// <summary>A thicker edge takes its room from the space inside, so nothing moves when a page is chosen.</summary>
+    public Thickness Inside => ThemeCatalog.Token("space", "sp-2") + 1 - EdgeWidth;
     public string Box => IsChosen ? Icons.BoxOn : Icons.BoxOff;
     public Color BoxInk => ThemeService.Res(IsChosen ? "Accent" : "Soft");
     public string Spoken => IsChosen ? T("Page {0}, selected", Number) : T("Page {0}", Number);
@@ -129,8 +131,9 @@ public sealed class PagesPage : ContentPage, IQueryAttributable
         var body = new Grid { RowDefinitions = [new(new GridLength(104)), new(GridLength.Auto)], RowSpacing = ThemeCatalog.Token("space", "sp-1") };
         body.Add(picture, 0, 0);
         body.Add(line, 0, 1);
-        var tile = new Border { StrokeShape = Pressable.Corner, Padding = ThemeCatalog.Token("space", "sp-2"), Margin = ThemeCatalog.Token("space", "sp-1"), Content = body };
+        var tile = new Border { StrokeShape = Pressable.Corner, Margin = ThemeCatalog.Token("space", "sp-1"), Content = body };
         tile.SetBinding(Border.StrokeProperty, static (PageTile t) => t.Edge, converter: Brushes);
+        tile.SetBinding(Border.PaddingProperty, static (PageTile t) => t.Inside);
         tile.SetBinding(Border.StrokeThicknessProperty, static (PageTile t) => t.EdgeWidth);
         tile.SetBinding(BackgroundColorProperty, static (PageTile t) => t.Back);
         tile.SetBinding(SemanticProperties.DescriptionProperty, static (PageTile t) => t.Spoken);
@@ -248,7 +251,7 @@ public sealed class PagesPage : ContentPage, IQueryAttributable
     {
         var chosen = Chosen.Select(t => t.Pick).ToList();
         var typed = await BottomSheet.PromptAsync(this, N(chosen.Count, "Move 1 page", "Move {0} pages"), "", T("Move"), T("1 to {0}", _tiles.Count),
-            T("Which page number should it have?"), keyboard: Keyboard.Numeric);
+            chosen.Count == 1 ? T("Which page number should it have?") : T("Which page number should the first of them have?"), keyboard: Keyboard.Numeric);
         if (!int.TryParse(typed, out var place))
             return;
         var rest = _tiles.Where(t => !t.IsChosen).Select(t => t.Pick).ToList();

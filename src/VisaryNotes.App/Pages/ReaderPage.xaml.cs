@@ -304,7 +304,7 @@ public partial class ReaderPage : ContentPage, IQueryAttributable
         if (NoteWebView.IsOwnPage(e.Url))
             return;
         e.Cancel = true;
-        if (PageMessages.Parse(e.Url) is not { } messages)
+        if (Web.Receive(e.Url) is not { } messages)
         {
             // Links in documents open in the browser, never inside the reader.
             await NoteWebView.OpenOutsideAsync(e.Url);

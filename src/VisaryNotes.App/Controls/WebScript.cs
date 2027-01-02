@@ -8,6 +8,24 @@ public static class WebScript
 {
     public static Task<string?> CallAsync(this WebView web, string function, params object?[] values) => RunAsync(web, PageMessages.Call(function, values));
 
+    /// <summary>The number of the last messages each page sent.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WebView, object> Last = [];
+
+    /// <summary>
+    /// The messages in a navigation, or null when it is not one. Tells the page that they arrived, and gives none for
+    /// those it sent a second time because that took long.
+    /// </summary>
+    public static IReadOnlyList<PageMessage>? Receive(this WebView web, string url)
+    {
+        if (PageMessages.Number(url) is not { } number)
+            return null;
+        _ = web.CallAsync("vnGot", number);
+        if (Last.TryGetValue(web, out var last) && (int)last == number)
+            return [];
+        Last.AddOrUpdate(web, number);
+        return PageMessages.Parse(url);
+    }
+
     public static Task<string?> RunAsync(WebView web, string script)
     {
 #if ANDROID

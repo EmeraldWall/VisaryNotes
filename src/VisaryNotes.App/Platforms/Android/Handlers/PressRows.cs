@@ -35,7 +35,7 @@ public static class PressRows
         LayoutHandler.Mapper.AppendToMapping(nameof(PressRow.IsSelected), (handler, view) =>
         {
             if (view is PressRow row)
-                handler.PlatformView.Background = row.IsSelected ? Card(handler.PlatformView, ThemeService.Res("Selection")) : null;
+                handler.PlatformView.Background = row.IsSelected ? Card(handler.PlatformView, ThemeService.Res("Fill")) : null;
         });
     }
 
