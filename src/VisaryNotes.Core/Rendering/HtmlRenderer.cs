@@ -235,7 +235,7 @@ public static class HtmlRenderer
         switch (block)
         {
             case Heading h:
-                sb.Append("<h").Append(h.Level).Append(original ? ParaAttr(h.Style) : "").Append('>');
+                sb.Append("<h").Append(h.Level).Append(Place(h.Source)).Append(original ? ParaAttr(h.Style) : "").Append('>');
                 RenderRuns(h.Runs, sb, original, notes);
                 sb.Append("</h").Append(h.Level).Append('>');
                 break;
@@ -243,10 +243,10 @@ public static class HtmlRenderer
                 if (p.IsEmpty)
                 {
                     if (original)
-                        sb.Append("<p class=\"empty\">&#8203;</p>");
+                        sb.Append("<p class=\"empty\"").Append(Place(p.Source)).Append(">&#8203;</p>");
                     break;
                 }
-                sb.Append("<p").Append(original ? ParaAttr(p.Style) : "").Append('>');
+                sb.Append("<p").Append(Place(p.Source)).Append(original ? ParaAttr(p.Style) : "").Append('>');
                 RenderRuns(p.Runs, sb, original, notes);
                 sb.Append("</p>");
                 break;
@@ -318,6 +318,36 @@ public static class HtmlRenderer
                 sb.Append("<hr>");
                 break;
         }
+    }
+
+    /// <summary>Lets the page say which paragraph of the file was tapped while it is being changed.</summary>
+    private static string Place(int? source) => source is { } place ? string.Create(CultureInfo.InvariantCulture, $" data-p=\"{place}\"") : "";
+
+    /// <summary>One paragraph alone as the page shows it, to put in the place of the old one. Null when it is not shown, or not by itself.</summary>
+    public static string? Paragraph(Document doc, int source, ViewMode mode)
+    {
+        static Block? Find(IEnumerable<Block> blocks, int source)
+        {
+            foreach (var b in blocks)
+            {
+                var found = b switch
+                {
+                    Heading h => h.Source == source ? h : null,
+                    Paragraph p => p.Source == source ? p : null,
+                    ListBlock l => l.Items.Select(i => Find(i, source)).FirstOrDefault(x => x is not null),
+                    TableBlock t => t.Rows.SelectMany(r => r).Select(c => Find(c.Blocks, source)).FirstOrDefault(x => x is not null),
+                    _ => (Block?)null
+                };
+                if (found is not null)
+                    return found;
+            }
+            return null;
+        }
+        if (Find(doc.Blocks, source) is not { } block)
+            return null;
+        var sb = new StringBuilder();
+        RenderBlock(block, sb, mode, [], 0);
+        return sb.Length == 0 ? null : sb.ToString();
     }
 
     private static string ParaAttr(ParagraphStyle s)

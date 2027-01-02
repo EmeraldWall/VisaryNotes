@@ -1,11 +1,10 @@
 # App icon
 
-An Android adaptive icon with three layers, written as vector drawables so it is sharp at every density:
+A V for Visary, made of two strokes: one of paper and one of highlighter.
 
-* `vn_icon_background.xml`: emerald with a lighter centre and a darker rim, the plain concave glass of the app.
-* `vn_icon_foreground.xml`: a paper sheet with a folded corner (notes), an emerald V (Visary) and two lines of text (reading).
-* `vn_icon_monochrome.xml`: the same sheet with the V and lines cut out, for themed icons on Android 13 and later.
+All of it is drawn by `tools/design/logo.py`. Change the shapes there and run it, then run `node tools/design/logo-preview.js` for the pictures.
 
-All of the mark sits inside the 66dp safe circle of the 108dp canvas, so no launcher mask (circle, squircle, rounded square, teardrop, square) cuts it. `preview.png` shows it under those masks at 140 and 48 pixels, and as a themed icon on light and dark wallpapers.
-
-`visary-icon.svg` is the source drawing. Change it and the three XML files together.
+* `visary-icon.svg` is the icon with its background. Android uses the same shapes as vector drawables (`vn_icon_*.xml`).
+* `visary-icon-monochrome.svg` is the themed icon of Android 13 and later, where the phone chooses the colour.
+* `preview.png` shows both in the shapes launchers use, at 120, 48 and 72 pixels.
+* `store-512.png` is the size Google Play asks for.

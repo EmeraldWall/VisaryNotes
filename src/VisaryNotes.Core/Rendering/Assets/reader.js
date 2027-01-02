@@ -217,6 +217,36 @@
       box.addEventListener('click', function (e) { e.stopPropagation(); send('task', { i: i }); });
     });
   }
+  // Changing the document: a tap on a paragraph or a cell names it, and the app asks for the new text.
+  var editing = false;
+  window.vnEditing = function (on) {
+    editing = on;
+    document.documentElement.classList.toggle('editing', on);
+  };
+  window.vnParagraph = function (p, html) {
+    var old = document.querySelector('[data-p="' + p + '"]');
+    if (!old) return;
+    if (html === null) old.remove(); else old.outerHTML = html;
+    repaintSoon();
+  };
+  function editAt(e) {
+    var cell = isBook && e.target.closest('[data-c]');
+    if (cell) send('cell', { s: +active.getAttribute('data-page'), r: +cell.closest('[data-row]').getAttribute('data-row'), c: +cell.getAttribute('data-c') });
+    var p = !isBook && e.target.closest('[data-p]');
+    if (!p && !isBook) {
+      // A tap beside the text of a list item or a table cell means its paragraph.
+      var box = e.target.closest('li,td,th,dt,dd');
+      p = box && box.querySelector('[data-p]');
+    }
+    if (p) send('edit', { p: +p.getAttribute('data-p') });
+  }
+  document.addEventListener('click', function (e) {
+    if (!editing || e.target.closest('.tabs')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    editAt(e);
+  }, true);
+
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.target.closest('a,input,button')) return;
     if (window.getSelection().toString()) return;
@@ -409,6 +439,16 @@
       moreRows();
     }
     repaintSoon();
+  };
+  // The rows in the page after a cell was changed. Other sheets take theirs again when they are shown.
+  window.vnRowsAgain = function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.sheet'), function (el) {
+      if (el !== active) { var s = sheetState(el); s.from = s.to = -1; }
+    });
+    var now = sheetState(active), from = now.from, to = now.to;
+    now.from = now.to = -1;
+    waiting = false;
+    loadRows(from, to);
   };
   function goRow(n, row) {
     showSheet(n);

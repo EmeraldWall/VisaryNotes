@@ -107,6 +107,9 @@ public sealed class Paragraph : Block
     public List<Run> Runs { get; } = new();
     public ParagraphStyle Style { get; set; } = ParagraphStyle.Default;
 
+    /// <summary>The place of this paragraph among all in the file, where the file can be changed.</summary>
+    public int? Source { get; init; }
+
     public bool IsEmpty => Runs.All(r => string.IsNullOrWhiteSpace(r.Text));
 
     public string Text => string.Concat(Runs.Select(r => r.Text));
@@ -121,6 +124,9 @@ public sealed class Heading : Block
     public int Level { get; }
     public List<Run> Runs { get; } = new();
     public ParagraphStyle Style { get; set; } = ParagraphStyle.Default;
+
+    /// <summary>The place of this paragraph among all in the file, where the file can be changed.</summary>
+    public int? Source { get; init; }
 
     public string Text => string.Concat(Runs.Select(r => r.Text));
 

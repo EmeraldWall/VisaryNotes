@@ -53,6 +53,35 @@ internal sealed class OfficePackage : IDisposable
 
     public bool Has(string path) => _entries.ContainsKey(path);
 
+    /// <summary>How large some parts are once unpacked.</summary>
+    public long Size(Func<string, bool> which) => _entries.Where(e => which(e.Key)).Sum(e => e.Value.Length);
+
+    /// <summary>
+    /// A copy of the package with some parts replaced, or taken out where the new one is null. The other parts are
+    /// copied as they are, so nothing this app does not know is lost.
+    /// </summary>
+    public static byte[] Replace(byte[] file, IReadOnlyDictionary<string, XElement?> parts)
+    {
+        var copy = new MemoryStream();
+        copy.Write(file);
+        using (var zip = new ZipArchive(copy, ZipArchiveMode.Update, leaveOpen: true))
+            foreach (var entry in zip.Entries.ToList())
+            {
+                if (!parts.TryGetValue(entry.FullName.Replace('\\', '/'), out var root))
+                    continue;
+                if (root is null)
+                {
+                    entry.Delete();
+                    continue;
+                }
+                using var stream = entry.Open();
+                stream.SetLength(0);
+                using var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = new System.Text.UTF8Encoding(false), NewLineHandling = NewLineHandling.Entitize });
+                new XDocument(new XDeclaration("1.0", "UTF-8", "yes"), root).Save(writer);
+            }
+        return copy.ToArray();
+    }
+
     public Stream? Open(string path)
     {
         try

@@ -50,6 +50,9 @@ public static class NumberFormat
         }
     }
 
+    /// <summary>True when a code shows a number as a date or a time.</summary>
+    public static bool IsDate(string code) => code != General && Cache.GetOrAdd(code, Parse) is [var first, ..] && first.IsDate;
+
     /// <summary>The text of a cell that holds text, which a format may wrap in more text.</summary>
     public static string FormatText(string text, string code)
     {

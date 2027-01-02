@@ -61,7 +61,7 @@ public static class XlsxReader
         return doc;
     }
 
-    private static List<string> ReadStrings(OfficePackage package, string? path)
+    internal static List<string> ReadStrings(OfficePackage package, string? path)
     {
         var strings = new List<string>();
         using var part = path is null ? null : package.Open(path);
@@ -189,6 +189,7 @@ public static class XlsxReader
                     row = null;
                     if (x.GetAttribute("hidden") is "1" or "true")
                     {
+                        sheet.HiddenRows.Add(rowNumber);
                         if (!x.IsEmptyElement)
                             Skip(x);
                     }
@@ -294,7 +295,7 @@ public static class XlsxReader
     private static double Number(string? s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
 
     /// <summary>"AB12" is column 27, counted from 0.</summary>
-    private static int Column(string reference)
+    internal static int Column(string reference)
     {
         var c = 0;
         foreach (var ch in reference.TakeWhile(char.IsAsciiLetter))
@@ -302,7 +303,7 @@ public static class XlsxReader
         return Math.Max(0, c - 1);
     }
 
-    private static int RowOf(string reference) => int.TryParse(reference.AsSpan(reference.TakeWhile(char.IsAsciiLetter).Count()), out var r) ? r : 0;
+    internal static int RowOf(string reference) => int.TryParse(reference.AsSpan(reference.TakeWhile(char.IsAsciiLetter).Count()), out var r) ? r : 0;
 }
 
 /// <summary>The numbered colours older Excel files use.</summary>

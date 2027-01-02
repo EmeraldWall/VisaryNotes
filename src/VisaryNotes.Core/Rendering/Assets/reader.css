@@ -118,3 +118,9 @@ a{color:var(--accentText)}
 /* Where the reader stopped last time: one stroke of the highlighter that fades once it has been seen. */
 .vn-place{border-radius:4px;animation:vn-place 2.6s ease-out both}
 @keyframes vn-place{0%,45%{background-color:var(--hl)}100%{background-color:transparent}}
+
+/* While the document is being changed */
+.editing [data-p], .editing [data-c] { cursor: text; }
+.editing [data-p] { outline: 1px dashed var(--line); outline-offset: 3px; min-height: 1em; }
+.editing [data-p]:active, .editing [data-c]:active { background: var(--fill); }
+.editing p[data-p] { user-select: none; }

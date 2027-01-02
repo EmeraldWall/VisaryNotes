@@ -118,12 +118,15 @@ public static class SheetRenderer
                 continue;
             if (!row.Cells.TryGetValue(c, out var cell))
             {
-                sb.Append('<').Append(tag).Append("></").Append(tag).Append('>');
+                sb.Append('<').Append(tag);
+                Place(sheet, c, sb);
+                sb.Append("></").Append(tag).Append('>');
                 continue;
             }
             var span = cell.ColumnSpan == 1 ? 1 : columns.Count(x => x >= c && x < c + cell.ColumnSpan);
             skip = span - 1;
             sb.Append('<').Append(tag);
+            Place(sheet, c, sb);
             var kind = (cell.IsNumber ? "n" : "") + (cell.Bold ? " b" : "");
             if (kind.Length > 0) sb.Append(" class=\"").Append(kind.Trim()).Append('"');
             if (span > 1) sb.Append(CultureInfo.InvariantCulture, $" colspan=\"{span}\"");
@@ -132,6 +135,12 @@ public static class SheetRenderer
             sb.Append('>').Append(Esc(cell.Text).Replace("\n", "<br>")).Append("</").Append(tag).Append('>');
         }
         sb.Append("</tr>");
+    }
+
+    private static void Place(Sheet sheet, int column, StringBuilder sb)
+    {
+        if (sheet.Typing)
+            sb.Append(CultureInfo.InvariantCulture, $" data-c=\"{column}\"");
     }
 
     /// <summary>True for a place under a cell that was merged downwards from a row above.</summary>

@@ -27,6 +27,7 @@ public sealed class DocxReader
     private readonly Dictionary<string, Dictionary<int, bool>> _numbering = new();
     private XElement? _defaultRunProps;
     private XElement? _defaultParaProps;
+    private readonly Dictionary<XElement, int> _places = new();
     private int _footnote;
     private readonly Document _doc = new() { Format = DocumentFormat.Docx };
 
@@ -52,6 +53,8 @@ public sealed class DocxReader
         (_doc.Title, _doc.Author) = _package.Properties();
 
         var body = main.Element(W + "body") ?? throw new DocumentReadException(T("This file is damaged or was not downloaded completely."));
+        foreach (var p in body.Descendants(W + "p"))
+            _places[p] = _places.Count;
         ReadBlocks(body, _doc.Blocks, 0);
         ReadSection(body.Element(W + "sectPr") ?? body.Descendants(W + "sectPr").LastOrDefault());
         return _doc;
@@ -265,13 +268,13 @@ public sealed class DocxReader
         var level = HeadingLevel(chain, pPr);
         if (level is not null && runs.Any(r => !string.IsNullOrWhiteSpace(r.Text)))
         {
-            var h = new Heading(level.Value) { Style = para };
+            var h = new Heading(level.Value) { Style = para, Source = _places[p] };
             h.Runs.AddRange(runs);
             into.Add(h);
         }
         else if (runs.Count > 0 || images.Count == 0)
         {
-            var para2 = new Paragraph { Style = para };
+            var para2 = new Paragraph { Style = para, Source = _places[p] };
             para2.Runs.AddRange(runs);
             into.Add(para2);
         }
@@ -320,8 +323,8 @@ public sealed class DocxReader
                     }
                     else if (c.Name == W + "noBreakHyphen")
                         runs.Add(new Run("‑", runStyle, link));
-                    else if (c.Name == W + "sym" && int.TryParse((string?)c.Attribute(W + "char"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code) && code is > 0x1F and < 0xF000)
-                        runs.Add(new Run(char.ConvertFromUtf32(code), runStyle, link));
+                    else if (Symbol(c) is { } symbol)
+                        runs.Add(new Run(symbol, runStyle, link));
                     else if (c.Name == W + "footnoteReference" || c.Name == W + "endnoteReference")
                         runs.Add(new Run((++_footnote).ToString(CultureInfo.InvariantCulture), runStyle with { Superscript = true }, link));
                     else if (c.Name == W + "drawing" || c.Name == W + "pict" || c.Name.LocalName == "AlternateContent")
@@ -338,7 +341,7 @@ public sealed class DocxReader
                     href = rel.Target;
                 ReadInline(el, style, href ?? link, runs, images, ref pageBreak);
             }
-            else if (name == W + "ins" || name == W + "smartTag" || name == W + "customXml" || name == W + "fldSimple" || name == W + "moveTo")
+            else if (IsWrapper(name))
             {
                 ReadInline(el, style, link, runs, images, ref pageBreak);
             }
@@ -350,6 +353,15 @@ public sealed class DocxReader
             // w:del and w:moveFrom hold tracked deletions and are skipped.
         }
     }
+
+    /// <summary>A letter from a symbol font, where it has a usual place in Unicode.</summary>
+    internal static string? Symbol(XElement c) =>
+        c.Name == W + "sym" && int.TryParse((string?)c.Attribute(W + "char"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code) && code is > 0x1F and < 0xD800 or >= 0xE000 and < 0xF000
+            ? char.ConvertFromUtf32(code) : null;
+
+    /// <summary>Elements that stand around runs of text without changing them.</summary>
+    internal static bool IsWrapper(XName name) =>
+        name == W + "hyperlink" || name == W + "ins" || name == W + "smartTag" || name == W + "customXml" || name == W + "fldSimple" || name == W + "moveTo";
 
     private void ReadImages(XElement container, List<ImageBlock> images)
     {

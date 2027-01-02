@@ -19,7 +19,7 @@ public enum DocumentKind
     Csv,
     Pptx,
     Ppt,
-    /// <summary>A Word, Excel or PowerPoint file with a password, which cannot be read.</summary>
+    /// <summary>A Word, Excel or PowerPoint file with a password, until it is opened for the first time and turns out to be one of the above.</summary>
     Locked
 }
 
@@ -178,7 +178,7 @@ public static class DocumentLoader
     }
 
     /// <summary>Reads a file. Whatever is wrong with it, the only exception is a DocumentReadException that says so in words.</summary>
-    /// <param name="password">For a protected PDF. Without the right one a PasswordNeededException is thrown.</param>
+    /// <param name="password">For a protected PDF or Office file. Without the right one a PasswordNeededException is thrown.</param>
     public static LoadedDocument Load(Stream stream, string fileName, string? mimeType = null, string? password = null)
     {
         var bytes = ReadLimits.ReadAll(stream);
@@ -217,7 +217,7 @@ public static class DocumentLoader
             DocumentKind.Csv => new LoadedDocument { FileName = fileName, Kind = kind, Model = CsvReader.Read(stream, fileName) },
             DocumentKind.Pptx => new LoadedDocument { FileName = fileName, Kind = kind, Model = PptxReader.Read(stream, fileName) },
             DocumentKind.Ppt => new LoadedDocument { FileName = fileName, Kind = kind, Model = PptReader.Read(stream, fileName) },
-            DocumentKind.Locked => throw new DocumentReadException(T("This file is password protected. Ask the sender for a copy without a password.")),
+            DocumentKind.Locked => Load(OfficeCrypto.Open(new CompoundFile(bytes), password), fileName, mimeType, null),
             _ => throw new UnsupportedDocumentException()
         };
     }

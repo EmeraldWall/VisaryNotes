@@ -35,8 +35,41 @@ public sealed class Sheet
     public bool Cut { get; set; }
 
     /// <summary>The columns that have anything in them and are not hidden.</summary>
-    public IReadOnlyList<int> Columns => _columns ??= Rows.SelectMany(r => r.Cells.Keys).Distinct().Where(c => !HiddenColumns.Contains(c)).Order().ToList();
+    public IReadOnlyList<int> Columns => _columns ??= Typing ? Enumerable.Range(0, Math.Min(CellBudget.MaxColumns, LastColumn + 2)).Where(c => !HiddenColumns.Contains(c)).ToList()
+        : Rows.SelectMany(r => r.Cells.Keys).Distinct().Where(c => !HiddenColumns.Contains(c)).Order().ToList();
     private List<int>? _columns;
+
+    private int LastColumn => Rows.SelectMany(r => r.Cells.Keys).DefaultIfEmpty(-1).Max();
+
+    /// <summary>True while cells are being changed: empty ones show too, with room for more below and to the right.</summary>
+    public bool Typing { get; private set; }
+
+    /// <summary>Rows added below the last one, to type in.</summary>
+    private const int FreeRows = 5;
+
+    /// <summary>Makes room to type. The heading is settled first, so that empty rows do not change which one it is.</summary>
+    public void OpenForTyping()
+    {
+        if (Typing || Cut)
+            return;
+        _ = Header;
+        var heading = Header >= 0 ? Rows[Header] : null;
+        // Short gaps between rows are filled. A hidden or far away row stays out of sight.
+        for (var i = Rows.Count - 1; i > 0; i--)
+            if (Rows[i].Number - Rows[i - 1].Number is > 1 and <= 4 && Tall.Count == 0)
+                for (var n = Rows[i].Number - 1; n > Rows[i - 1].Number; n--)
+                    if (!HiddenRows.Contains(n))
+                        Rows.Insert(i, new SheetRow(n, []));
+        var last = Rows.Count > 0 ? Rows[^1].Number : 0;
+        for (var n = last + 1; n <= last + FreeRows; n++)
+            if (!HiddenRows.Contains(n))
+                Rows.Add(new SheetRow(n, []));
+        _header = heading is null ? -1 : Rows.IndexOf(heading);
+        _columns = null;
+        Typing = true;
+    }
+
+    internal HashSet<int> HiddenRows { get; } = [];
 
     /// <summary>
     /// The place in <see cref="Rows"/> of the row that names the columns, or -1. It is the last frozen row when the

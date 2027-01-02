@@ -6,10 +6,16 @@ using VisaryNotes.Core.Theming;
 
 // PageExport <output folder> <file>...     writes the reader's pages, for check.py to open in a browser
 // PageExport --corpus <folder>             reads every file made by tests/corpus/make.py and checks what is in it
+// PageExport --cells <in> <out> <sheet>!<cell>=<text>...   changes cells, for tests/corpus/calc.py to check
+// PageExport --marks <in> <out>             puts marks at known places on every page, for tests/corpus/marks.py to look for
+// PageExport --pages <out> <pick>... -- <in>...   makes a PDF of pages: file:page:turn, counted from 0, 1 and in degrees
 // PageExport --damage <folder> <seconds>   reads randomly damaged copies; only a DocumentReadException is allowed
 switch (args[0])
 {
     case "--corpus": return Corpus(args[1]);
+    case "--cells": return Cells(args[1], args[2], args[3..]);
+    case "--marks": return Marks(args[1], args[2]);
+    case "--pages": return Pages(args[1], args[2..Array.IndexOf(args, "--")], args[(Array.IndexOf(args, "--") + 1)..]);
     case "--damage": return Damage(args[1], int.Parse(args[2]));
     default: Export(args[0], args[1..]); return 0;
 }
@@ -41,6 +47,42 @@ static void Export(string output, string[] files)
         if (parts is not null)
             File.WriteAllText(Path.Combine(output, name + ".parts.json"), JsonSerializer.Serialize(parts));
     }
+}
+
+static int Marks(string file, string output)
+{
+    var bytes = File.ReadAllBytes(file);
+    using var pdf = PdfSession.Open(bytes, "a.pdf");
+    var marks = Enumerable.Range(1, pdf.Pages.Count).SelectMany(n => new PdfMark[]
+    {
+        new PdfInk(n, "FF0000", [[0.1, 0.1, 0.2, 0.1, 0.2, 0.2, 0.1, 0.2, 0.1, 0.1]], 0.004),
+        new PdfText(n, "0000FF", "Seen \u20B9".Replace("\u20B9", "\u20AC") + "\nbelow", 0.5, 0.5, 0.04),
+        new PdfShape(n, "00C000", [('M', [0.7, 0.1]), ('L', [0.8, 0.1]), ('C', [0.85, 0.15, 0.85, 0.2, 0.8, 0.2]), ('L', [0.7, 0.2]), ('Z', [])])
+    }).ToList();
+    File.WriteAllBytes(output, PdfMarker.Apply(bytes, marks));
+    return 0;
+}
+
+static int Pages(string output, string[] picks, string[] files)
+{
+    File.WriteAllBytes(output, PdfOrganizer.Build(files.Select(File.ReadAllBytes).ToList(),
+        picks.Select(p => p.Split(':').Select(int.Parse).ToArray()).Select(p => new PdfPagePick(p[0], p[1], p[2])).ToList()));
+    return 0;
+}
+
+static int Cells(string file, string output, string[] changes)
+{
+    var edits = changes.Select(c =>
+    {
+        var (sheet, rest) = (c[..c.IndexOf('!')], c[(c.IndexOf('!') + 1)..]);
+        var (cell, text) = (rest[..rest.IndexOf('=')], rest[(rest.IndexOf('=') + 1)..]);
+        return new CellEdit(int.Parse(sheet), int.Parse(cell[1..]), cell[0] - 'A', text);
+    }).ToList();
+    var watch = Stopwatch.StartNew();
+    var done = XlsxEditor.Apply(File.ReadAllBytes(file), edits);
+    Console.WriteLine($"{watch.ElapsedMilliseconds} ms, {done.Unknown} left to Excel");
+    File.WriteAllBytes(output, done.File);
+    return 0;
 }
 
 static int Corpus(string folder)
