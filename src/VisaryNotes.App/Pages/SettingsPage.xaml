@@ -7,31 +7,29 @@
 
     <Grid RowDefinitions="Auto,*">
         <controls:PageBar Title="{l:T 'Settings'}" />
-        <ScrollView Grid.Row="1">
+        <ScrollView x:Name="Scroll" Grid.Row="1">
             <VerticalStackLayout Padding="{StaticResource InsetSettings}" Spacing="{StaticResource Sp1}">
+                <controls:PagePreview x:Name="Preview" />
+
                 <Label Text="{l:T 'Appearance'}" Style="{StaticResource GroupTitle}" />
                 <controls:SettingCard x:Name="ThemeCard" Icon="{x:Static controls:Icons.Theme}" Header="{l:T 'Theme'}" />
-                <controls:SettingCard x:Name="TextSizeCard" Icon="{x:Static controls:Icons.TextSize}" Header="{l:T 'Reading text size'}" />
-                <controls:SettingCard x:Name="DensityCard" Icon="{x:Static controls:Icons.Density}" Header="{l:T 'Library rows'}" Note="{l:T 'Dense rows show only the name.'}" />
-                <controls:SettingCard x:Name="HandCard" Icon="{x:Static controls:Icons.Hand}" Header="{l:T 'Main button'}" Note="{l:T 'Put it where your thumb reaches.'}" />
+                <controls:SettingCard x:Name="TextSizeCard" Icon="{x:Static controls:Icons.TextSize}" Header="{l:T 'Text size'}" />
                 <controls:SettingCard x:Name="LanguageCard" Icon="{x:Static controls:Icons.Language}" Header="{l:T 'Language'}" />
 
-                <Label Text="{l:T 'Your files'}" Style="{StaticResource GroupTitle}" />
-                <controls:SettingCard x:Name="BackupRow" Icon="{x:Static controls:Icons.Save}" Header="{l:T 'Back up everything'}"
-                                      Note="{l:T 'One .zip file with every note, document and highlight. Keep it wherever you like, or use it to move to a new phone.'}" />
-                <controls:SettingCard x:Name="RestoreRow" Icon="{x:Static controls:Icons.Restore}" Header="{l:T 'Restore a backup'}"
-                                      Note="{l:T 'Adds what the backup holds. Nothing on this phone is overwritten.'}" />
-                <controls:SettingCard x:Name="ImportRow" Icon="{x:Static controls:Icons.Import}" Header="{l:T 'Bring notes from another app'}"
-                                      Note="{l:T 'From Markor, Obsidian or any .md files'}" />
-                <controls:SettingCard x:Name="CleanRow" Icon="{x:Static controls:Icons.CleanUp}" Header="{l:T 'Clean up Library'}" />
+                <Label Text="{l:T 'Library'}" Style="{StaticResource GroupTitle}" />
+                <controls:SettingCard x:Name="DensityCard" Icon="{x:Static controls:Icons.Density}" Header="{l:T 'Rows'}" />
+                <controls:SettingCard x:Name="HandCard" Icon="{x:Static controls:Icons.Hand}" Header="{l:T 'Main button'}" />
 
-                <Label Text="{l:T 'Reminders'}" Style="{StaticResource GroupTitle}" />
-                <controls:SettingCard x:Name="ReminderRow" Icon="{x:Static controls:Icons.Alarm}" Header="{l:T 'Exact reminder times'}" />
+                <Label Text="{l:T 'Notes and files'}" Style="{StaticResource GroupTitle}" />
+                <controls:SettingCard x:Name="BackupCard" Icon="{x:Static controls:Icons.Archive}" Header="{l:T 'Backup'}"
+                                      Note="{l:T 'One file with every note, document and highlight. Restoring adds what it holds and overwrites nothing.'}" />
+                <controls:SettingCard x:Name="ImportCard" Icon="{x:Static controls:Icons.Import}" Header="{l:T 'Notes from another app'}"
+                                      Note="{l:T 'Markor, Obsidian or any .md files'}" />
+                <controls:SettingCard x:Name="StorageCard" Icon="{x:Static controls:Icons.Storage}" Header="{l:T 'Storage'}" />
+                <controls:SettingCard x:Name="ReminderCard" Icon="{x:Static controls:Icons.Alarm}" Header="{l:T 'Exact reminder times'}" />
 
                 <Label Text="{l:T 'About'}" Style="{StaticResource GroupTitle}" />
-                <controls:SettingCard x:Name="PrivacyRow" Icon="{x:Static controls:Icons.Shield}" Header="{l:T 'Privacy'}" Note="{l:T 'What the app can and cannot do with your files'}" />
-                <controls:SettingCard x:Name="LicencesRow" Icon="{x:Static controls:Icons.Licence}" Header="{l:T 'Licences'}" Note="{l:T 'The fonts and libraries inside the app'}" />
-                <Label x:Name="Version" Style="{StaticResource Note}" Margin="{StaticResource InsetSectionLabel}" />
+                <controls:SettingCard x:Name="AboutCard" Header="VisaryNotes" />
             </VerticalStackLayout>
         </ScrollView>
     </Grid>

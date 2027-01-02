@@ -13,7 +13,7 @@ from fontTools import subset
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'VisaryNotes.App')
 
 ICONS = {
-    'Alarm': 'clock_alarm', 'AddFile': 'document_add', 'Back': 'arrow_left', 'Bold': 'text_bold', 'Bullets': 'text_bullet_list_ltr',
+    'Alarm': 'clock_alarm', 'Archive': 'archive', 'Open': 'open', 'Storage': 'storage', 'AddFile': 'document_add', 'Back': 'arrow_left', 'Bold': 'text_bold', 'Bullets': 'text_bullet_list_ltr',
     'Camera': 'camera', 'Crop': 'crop', 'Draw': 'inking_tool', 'Pages': 'document_multiple', 'Pictures': 'image_multiple', 'Print': 'print', 'Scan': 'scan_camera',
     'Sign': 'signature', 'Text': 'text_t', 'Turn': 'arrow_rotate_clockwise', 'Move': 'document_arrow_right', 'Look': 'wand',
     'Calendar': 'calendar_ltr', 'BoxOff': 'checkbox_unchecked', 'BoxOn': 'checkbox_checked', 'Check': 'checkmark', 'Checklist': 'task_list_ltr', 'CleanUp': 'broom', 'Close': 'dismiss',

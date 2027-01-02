@@ -55,7 +55,7 @@ public sealed class SettingsService
 
     public void Import(IReadOnlyDictionary<string, string> choices)
     {
-        if (choices.TryGetValue("theme", out var theme) && Core.Theming.ThemeCatalog.Themes.Any(t => t.Name == theme))
+        if (choices.TryGetValue("theme", out var theme) && (theme == ThemeService.Phone || Core.Theming.ThemeCatalog.Themes.Any(t => t.Name == theme)))
             ThemeName = theme;
         if (choices.TryGetValue("hand", out var hand) && Enum.TryParse<Handedness>(hand, out var h))
             Hand = h;

@@ -22,48 +22,59 @@ public partial class SettingsPage : ContentPage
         _repo = repo;
         InitializeComponent();
 
-        var hands = new Segments();
-        hands.SetItems([T("Left"), T("Centre"), T("Right")], (int)settings.Hand);
-        hands.SelectedChanged += (_, i) => _settings.Hand = (Handedness)i;
-        HandCard.Below = hands;
-        var densities = new Segments();
-        densities.SetItems([T("Comfortable"), T("Compact"), T("Dense")], (int)settings.Density);
-        densities.SelectedChanged += (_, i) => _settings.Density = (Density)i;
-        DensityCard.Below = densities;
+        Preview.TextSize = settings.ReadingFontSize;
         ThemeCard.Below = _themeGrid;
         BuildThemes();
-
-        // The sample stands below, so the slider stays under the finger while it grows.
-        var sample = new Label { Text = T("Text at this size"), FontFamily = "Literata", FontSize = settings.ReadingFontSize, LineBreakMode = LineBreakMode.TailTruncation };
-        sample.SetDynamicResource(Label.TextColorProperty, "Ink");
         var size = new TextSizeSlider(settings);
-        size.Changed += s => sample.FontSize = s;
+        size.Changed += s => Preview.TextSize = s;
         TextSizeCard.Below = size;
-        TextSizeCard.Below = sample;
 
         // Languages are named in themselves, so whoever needs one can read it.
         string[] codes = ["", .. Core.Localization.L.Languages.Select(l => l.Code)];
-        var languages = new Segments();
-        languages.SetItems([T("Phone"), .. Core.Localization.L.Languages.Select(l => l.Name)], Math.Max(0, Array.IndexOf(codes, LanguageService.Chosen)));
-        languages.SelectedChanged += (_, i) =>
+        Choose(LanguageCard, [(T("Same as the phone"), null), .. Core.Localization.L.Languages.Select(l => (l.Name, (string?)null))],
+            Math.Max(0, Array.IndexOf(codes, LanguageService.Chosen)), i =>
+            {
+                LanguageService.Chosen = codes[i];
+                App.OnLanguageMayHaveChanged();
+            });
+        Choose(DensityCard, [(T("Comfortable"), null), (T("Compact"), null), (T("Dense"), T("Shows only the name."))], (int)settings.Density, i => _settings.Density = (Density)i);
+        Choose(HandCard, [(T("Left"), T("For the left thumb")), (T("Centre"), null), (T("Right"), T("For the right thumb"))], (int)settings.Hand, i => _settings.Hand = (Handedness)i);
+
+        var gap = ThemeCatalog.Token("space", "sp-2");
+        var backup = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Star)], ColumnSpacing = gap };
+        backup.Add(SettingCard.Button(T("Back up"), BackUpAsync), 0);
+        backup.Add(SettingCard.Button(T("Restore"), RestoreAsync), 1);
+        BackupCard.Below = backup;
+        ImportCard.Act(T("Import"), ImportAsync);
+        StorageCard.Expand(new VerticalStackLayout
         {
-            LanguageService.Chosen = codes[i];
-            App.OnLanguageMayHaveChanged();
-        };
+            Padding = ThemeCatalog.Token("space", "sp-4"),
+            Spacing = ThemeCatalog.Token("space", "sp-3"),
+            Children =
+            {
+                new Label { Text = T("Removes documents not opened in 30 days. Your highlights and quotes are kept."), Style = (Style)Application.Current!.Resources["Note"] },
+                SettingCard.Button(T("Clean up"), CleanUpAsync)
+            }
+        });
+        ReminderCard.Lead(() => { ReminderService.OpenExactTimesSettings(); return Task.CompletedTask; }, outside: true);
 
-        LanguageCard.Below = languages;
-
-        BackupRow.OnTap(BackUpAsync);
-        RestoreRow.OnTap(RestoreAsync);
-        ImportRow.OnTap(ImportAsync);
-        CleanRow.OnTap(CleanUpAsync);
-        ReminderRow.OnTap(() => { ReminderService.OpenExactTimesSettings(); return Task.CompletedTask; });
-        PrivacyRow.OnTap(() => Go.ToAsync("about?page=privacy"));
-        LicencesRow.OnTap(() => Go.ToAsync("about?page=licences"));
-        Version.Text = T("VisaryNotes {0} by VISHVPlus", AppInfo.VersionString);
+        AboutCard.Picture = AppPicture();
+        AboutCard.Note = T("Version {0} by VISHVPlus", AppInfo.VersionString);
         // A test build also says what it runs on and how fast it opened.
         if (AppInfo.PackageName.Contains(".test", StringComparison.Ordinal))
-            Version.Text += $"\n.NET {Environment.Version.Major}, {StartTime.Taken?.TotalSeconds.ToString("0.0", Culture)} s";
+            AboutCard.Note += $"\n.NET {Environment.Version.Major}, {StartTime.Taken?.TotalSeconds.ToString("0.0", Culture)} s";
+        AboutCard.Expand(new VerticalStackLayout
+        {
+            Padding = (Thickness)Application.Current.Resources["InsetRowOut"],
+            Children = { Link(T("Privacy"), "about?page=privacy"), Link(T("Licences"), "about?page=licences") }
+        });
+        foreach (var card in new[] { LanguageCard, DensityCard, HandCard, StorageCard, AboutCard })
+            card.Opened += async (_, _) =>
+            {
+                // What opened below the edge of the screen comes into view.
+                await Task.Delay(50);
+                await Scroll.ScrollToAsync(card, ScrollToPosition.MakeVisible, true);
+            };
         // The system page for exact alarms is a separate screen, so the status is read again on return.
         Loaded += (_, _) =>
         {
@@ -80,11 +91,55 @@ public partial class SettingsPage : ContentPage
         };
     }
 
+    /// <summary>A card that opens to show its choices and says on the right which one is set.</summary>
+    private static void Choose(SettingCard card, IReadOnlyList<(string Name, string? Note)> choices, int selected, Action<int> set)
+    {
+        var list = new RadioList(choices, selected);
+        list.Chosen += i =>
+        {
+            card.Value = choices[i].Name;
+            set(i);
+        };
+        card.Value = choices[selected].Name;
+        card.Expand(list);
+    }
+
+    private static Pressable Link(string name, string page)
+    {
+        var line = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)], Children = { new Label { Text = name, Style = (Style)Application.Current!.Resources["Body"], VerticalOptions = LayoutOptions.Center } } };
+        line.Add(Icons.Make(Icons.Forward, "Soft"), 1);
+        var row = new Pressable(() => Go.ToAsync(page))
+        {
+            MinimumHeightRequest = ThemeCatalog.Token("size", "h-control"),
+            Padding = new Thickness(SettingCard.TextEdge, 0, ThemeCatalog.Token("space", "sp-3"), 0),
+            Content = line
+        };
+        SemanticProperties.SetDescription(row, name);
+        return row;
+    }
+
+    /// <summary>The app's own icon, drawn from the same picture the launcher uses.</summary>
+    private static Border AppPicture()
+    {
+        var size = ThemeCatalog.Token("size", "icon");
+        return new Border
+        {
+            WidthRequest = size, HeightRequest = size, StrokeThickness = 0, StrokeShape = Pressable.Corner, VerticalOptions = LayoutOptions.Center,
+            BackgroundColor = Color.FromArgb("#FFD21F"),
+            // The launcher shows the middle two thirds of an icon.
+            Content = new Image { Source = "vn_icon_foreground", WidthRequest = size, HeightRequest = size, Scale = 1.6, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center }
+        };
+    }
+
     private void OnResumed(object? sender, EventArgs e) => ShowReminderStatus();
 
-    private void ShowReminderStatus() => ReminderRow.Note = ReminderService.ExactTimes
-        ? T("On. Task reminders arrive on the minute.")
-        : T("Off. Reminders can be up to 10 minutes late, or an hour when the phone has not been used for long. Tap to allow exact times.");
+    private void ShowReminderStatus()
+    {
+        ReminderCard.Value = ReminderService.ExactTimes ? T("On") : T("Off");
+        ReminderCard.Note = ReminderService.ExactTimes
+            ? T("Task reminders arrive on the minute.")
+            : T("Reminders can be up to 10 minutes late, or an hour when the phone has not been used for long.");
+    }
 
     private readonly Grid _themeGrid = new() { ColumnSpacing = ThemeCatalog.Token("space", "sp-2"), RowSpacing = ThemeCatalog.Token("space", "sp-2") };
 
@@ -100,61 +155,64 @@ public partial class SettingsPage : ContentPage
         _ => theme.Name
     };
 
-    /// <summary>Every theme as a small page in its own colours, with a line marked in its own highlighter.</summary>
+    /// <summary>
+    /// Every theme as a small page in its own colours, with a line marked in its own highlighter. The first one is half
+    /// light and half dark, because it follows the phone.
+    /// </summary>
     private void BuildThemes()
     {
-        const int Columns = 3;
+        const int Columns = 4;
         _themeGrid.Clear();
-        _themeGrid.ColumnDefinitions = [new(GridLength.Star), new(GridLength.Star), new(GridLength.Star)];
-        _themeGrid.RowDefinitions = [];
-        var (line, gap) = (ThemeCatalog.Token("space", "sp-1"), ThemeCatalog.Token("space", "sp-2"));
+        _themeGrid.ColumnDefinitions = [.. Enumerable.Range(0, Columns).Select(_ => new ColumnDefinition(GridLength.Star))];
+        _themeGrid.RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto)];
+        var follows = _themes.FollowsPhone;
+        ThemeCard.Value = follows ? T("Same as the phone") : NameOf(_themes.Current);
+        Theme[] halves = [ThemeCatalog.Get("Daylight"), ThemeCatalog.Get("Dusk")];
+        var both = new Grid { ColumnDefinitions = [new(GridLength.Star), new(GridLength.Star)] };
+        both.Add(Page(halves[0], 0.5), 0);
+        both.Add(Page(halves[1], 0.5), 1);
+        Add(0, ThemeService.Phone, T("Same as the phone"), both, follows);
         for (var i = 0; i < ThemeCatalog.Themes.Count; i++)
         {
             var theme = ThemeCatalog.Themes[i];
-            var on = theme == _themes.Current;
-            BoxView Bar(string color, double width) => new() { HeightRequest = line, WidthRequest = width, Color = Color.FromArgb(color), HorizontalOptions = LayoutOptions.Start };
-            var page = new Border
+            Add(i + 1, theme.Name, NameOf(theme), Page(theme, 1), !follows && theme == _themes.Current);
+        }
+
+        static Grid Page(Theme theme, double width)
+        {
+            var (line, gap) = (ThemeCatalog.Token("space", "sp-1"), ThemeCatalog.Token("space", "sp-2"));
+            BoxView Bar(string color, double w, double h) => new() { HeightRequest = h, WidthRequest = w * width, Color = Color.FromArgb(color), HorizontalOptions = LayoutOptions.Start };
+            return new Grid
             {
-                StrokeThickness = on ? 2 : 1,
-                StrokeShape = Pressable.Corner,
                 BackgroundColor = Color.FromArgb(theme.Paper),
-                // The thicker edge of the chosen one goes inwards, so all names stay on one line.
-                Padding = on ? gap - 1 : gap,
-                Content = new VerticalStackLayout
-                {
-                    Spacing = line,
-                    Children = { Bar(theme.Ink, 40), Bar(theme.Soft, 56), new BoxView { HeightRequest = gap, WidthRequest = 48, Color = Color.FromArgb(theme.Highlight), HorizontalOptions = LayoutOptions.Start }, Bar(theme.Accent, 28) }
-                }
+                Padding = gap,
+                Children = { new VerticalStackLayout { Spacing = line, Children = { Bar(theme.Ink, 30, line), Bar(theme.Soft, 42, line), Bar(theme.Highlight, 36, gap), Bar(theme.Accent, 20, line) } } }
             };
-            page.SetDynamicResource(Border.StrokeProperty, on ? "AccentBrush" : "LineBrush");
+        }
+
+        void Add(int at, string choice, string name, View page, bool on)
+        {
             var tile = new Pressable(() =>
             {
-                _themes.Apply(theme.Name);
+                _themes.Apply(choice);
                 BuildThemes();
                 return Task.CompletedTask;
             })
             {
-                Content = new VerticalStackLayout
-                {
-                    Spacing = line,
-                    Children =
-                    {
-                        page,
-                        new Label { Text = NameOf(theme), Style = (Style)Application.Current!.Resources[on ? "TileName" : "TileNameOff"] }
-                    }
-                }
+                StrokeThickness = on ? 2 : 1,
+                MinimumHeightRequest = ThemeCatalog.Token("size", "h-control"),
+                Content = page
             };
-            SemanticProperties.SetDescription(tile, on ? NameOf(theme) + ", " + T("selected") : NameOf(theme));
-            if (i % Columns == 0)
-                _themeGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            _themeGrid.Add(tile, i % Columns, i / Columns);
+            tile.SetDynamicResource(Border.StrokeProperty, on ? "AccentBrush" : "LineBrush");
+            SemanticProperties.SetDescription(tile, on ? name + ", " + T("selected") : name);
+            _themeGrid.Add(tile, at % Columns, at / Columns);
         }
     }
 
     private async Task ShowStorageAsync()
     {
         var bytes = await _docs.StorageAsync();
-        CleanRow.Note = T("Documents take {0}. Removes those not opened in 30 days. Highlights and quotes are kept.", Core.Documents.DocumentLoader.SizeText(bytes));
+        StorageCard.Value = Core.Documents.DocumentLoader.SizeText(bytes);
     }
 
     /// <summary>Clears out documents nobody reads any more, without losing what the user marked in them.</summary>

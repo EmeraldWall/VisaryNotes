@@ -13,10 +13,27 @@ public sealed class ThemeService
     public ThemeService(SettingsService settings)
     {
         _settings = settings;
-        Current = ThemeCatalog.Get(settings.ThemeName);
+        Current = Chosen();
     }
 
+    /// <summary>The choice that is light when the phone is light, and dark when it is dark.</summary>
+    public const string Phone = "Phone";
+
+    private bool _watching;
+
     public event EventHandler? Changed;
+
+    public bool FollowsPhone => _settings.ThemeName == Phone;
+
+    private Theme Chosen() => ThemeCatalog.Get(!FollowsPhone ? _settings.ThemeName : PhoneIsDark ? "Dusk" : "Daylight");
+
+    private static bool PhoneIsDark =>
+#if ANDROID
+        // The phone's own setting. The app's resources carry whatever theme was last chosen here.
+        Android.Content.Res.Resources.System?.Configuration is { } phone && (phone.UiMode & Android.Content.Res.UiMode.NightMask) == Android.Content.Res.UiMode.NightYes;
+#else
+        false;
+#endif
 
     public Theme Current { get; private set; }
 
@@ -24,7 +41,7 @@ public sealed class ThemeService
     {
         if (name is not null)
             _settings.ThemeName = name;
-        Current = ThemeCatalog.Get(_settings.ThemeName);
+        Current = Chosen();
         var r = Application.Current!.Resources;
         var t = Current;
 
@@ -45,12 +62,21 @@ public sealed class ThemeService
         r["Fill"] = C(t.Ink).WithAlpha(t.IsDark ? 0.08f : 0.05f);
         r["Track"] = C(t.Ink).WithAlpha(t.IsDark ? 0.10f : 0.06f);
         r["Clear"] = Colors.Transparent;
-        foreach (var key in new[] { "Hair", "Line", "Accent" })
+        foreach (var key in new[] { "Hair", "Line", "Accent", "OnAccent" })
             r[key + "Brush"] = new SolidColorBrush((Color)r[key]);
         foreach (var kind in new[] { "word", "sheet", "slides", "pdf" })
             r["Kind-" + kind] = C(t[kind]);
 
-        Application.Current.UserAppTheme = t.IsDark ? AppTheme.Dark : AppTheme.Light;
+        Application.Current.UserAppTheme = FollowsPhone ? AppTheme.Unspecified : t.IsDark ? AppTheme.Dark : AppTheme.Light;
+        if (!_watching)
+        {
+            _watching = true;
+            Application.Current.RequestedThemeChanged += (_, _) =>
+            {
+                if (FollowsPhone && Chosen() != Current)
+                    Apply();
+            };
+        }
         ApplySystemBars();
         Changed?.Invoke(this, EventArgs.Empty);
     }

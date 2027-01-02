@@ -16,6 +16,8 @@
     <x:Double x:Key="HRowDense">48</x:Double>
     <x:Double x:Key="HRow">56</x:Double>
     <x:Double x:Key="HRowComfortable">64</x:Double>
+    <x:Double x:Key="HSetting">68</x:Double>
+    <x:Double x:Key="IconSetting">20</x:Double>
     <x:Double x:Key="Badge">40</x:Double>
     <x:Double x:Key="Icon">24</x:Double>
     <x:Double x:Key="HBar">64</x:Double>
@@ -44,7 +46,8 @@
     <Thickness x:Key="InsetButtonSmall">12,0,12,0</Thickness>
     <Thickness x:Key="InsetListHead">16,8,16,8</Thickness>
     <Thickness x:Key="InsetTabBar">4,0,4,0</Thickness>
-    <Thickness x:Key="InsetSettings">16,0,16,24</Thickness>
+    <Thickness x:Key="InsetSettingBelow">16,0,16,16</Thickness>
+    <Thickness x:Key="InsetSettings">16,16,16,24</Thickness>
     <Thickness x:Key="InsetRow">12,8,12,8</Thickness>
     <Thickness x:Key="InsetSheetHead">16,4,4,4</Thickness>
     <Thickness x:Key="InsetWriting">24,16,24,0</Thickness>

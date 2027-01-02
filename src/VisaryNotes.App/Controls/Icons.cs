@@ -7,6 +7,9 @@ namespace VisaryNotes.App.Controls;
 public static class Icons
 {
     public const string Alarm = "\U0000F2E2";
+    public const string Archive = "\U0000F13A";
+    public const string Open = "\U0000F583";
+    public const string Storage = "\U0000F72C";
     public const string AddFile = "\U0000E4DC";
     public const string Back = "\U0000F15C";
     public const string Bold = "\U0000F7A5";

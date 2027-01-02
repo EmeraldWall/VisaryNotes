@@ -76,17 +76,6 @@
         <Setter Property="MaxLines" Value="1" />
     </Style>
 
-    <Style x:Key="TileNameOff" TargetType="Label">
-        <Setter Property="FontFamily" Value="Figtree" />
-        <Setter Property="FontSize" Value="{StaticResource FontCaption}" />
-        <Setter Property="TextColor" Value="{DynamicResource Ink}" />
-        <Setter Property="LineBreakMode" Value="WordWrap" />
-    </Style>
-
-    <Style x:Key="TileName" TargetType="Label" BasedOn="{StaticResource TileNameOff}">
-        <Setter Property="FontFamily" Value="FigtreeSemiBold" />
-    </Style>
-
     <Style x:Key="GroupTitle" TargetType="Label">
         <Setter Property="FontFamily" Value="FigtreeSemiBold" />
         <Setter Property="FontSize" Value="{StaticResource FontUi}" />
